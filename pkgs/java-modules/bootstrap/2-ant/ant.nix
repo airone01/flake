@@ -40,9 +40,16 @@ stdenvNoCC.mkDerivation (finalAttrs: {
   installPhase = ''
     runHook preInstall
 
-    mkdir -p $out/share/ant
-    cp -r dist/* $out/share/ant/
-    rm -rf $out/share/ant/bin/*.bat $out/share/ant/bin/*.cmd
+    cd dist
+    find lib -type f -exec \
+      install -Dvm644 "{}" "$out/share/ant/{}" \;
+    find bin -type f -exec \
+      install -Dvm755 "{}" "$out/share/ant/{}" \;
+    install -Dvm644 lib/ant.jar $out/share/java/ant-${finalAttrs.version}.jar
+    ln -sv $out/share/java/ant-${finalAttrs.version}.jar $out/share/java/ant.jar
+
+    # Windows files are not needed
+    find $out -type f \( -name '*.bat' -o -name '*.cmd' \) -exec rm -vf "{}" \;
 
     makeWrapper $out/share/ant/bin/ant $out/bin/ant \
       --set ANT_HOME $out/share/ant \

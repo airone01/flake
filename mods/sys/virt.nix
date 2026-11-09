@@ -22,7 +22,7 @@
     };
     spiceUSBRedirection.enable = true;
 
-    # I despise Oracle, but I need OCA support for a 42 project
+    # I despise Virtualbox, but I need OCA support for a 42 project
     # Not enabling KVM support, I'll stick to QEMU when I can
     virtualbox.host.enable = true;
   };
