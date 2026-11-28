@@ -38,7 +38,7 @@
 
     # Rust
     cargo
-    cargo-outdated
+    # cargo-outdated
     clippy
     rustc
     rustfmt
