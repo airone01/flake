@@ -9,7 +9,7 @@
     path = ".face";
     source = pkgs.fetchurl {
       url = "https://github.com/airone01.png";
-      sha256 = "1w7cznj7cx55a6zk6yz1qks0psjh8rgh2nj0qhqqvzq1bd2w6r8j";
+      sha256 = "sha256-fFNmnu+/K8Isj8Ga/3za5kgw+HFYbYCvRGt2xq6PcJU=";
     };
   };
 
