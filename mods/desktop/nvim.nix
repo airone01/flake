@@ -1,11 +1,7 @@
-# feature: Neovim IDE using NVF
+# feature: NeoVim IDE using NVF
 {pkgs, ...}: {
   environment = {
-    systemPackages = with pkgs; [
-      nvim
-      noto-fonts-color-emoji
-      twemoji-color-font
-    ];
+    systemPackages = with pkgs; [nvim-full];
 
     sessionVariables = {
       EDITOR = "nvim";
