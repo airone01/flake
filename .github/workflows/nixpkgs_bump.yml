@@ -1,0 +1,15 @@
+name: Bump Nixpkgs Fork
+on:
+  schedule:
+    # At minute 18 past every 6th hour from 3 through 21.
+    # https://crontab.guru/#18_3-21/6_*_*_*
+    - cron: "18 3-21/6 * * *"
+  workflow_dispatch:
+
+jobs:
+  update-fork:
+    runs-on: ubuntu-latest
+    steps:
+      - run: gh repo sync airone01/nixpkgs --branch master
+        env:
+          GH_TOKEN: ${{ secrets.BUMP_BOT_TOKEN }}
