@@ -27,7 +27,7 @@ jobs:
         name: Discover Targets
         run: |
           set -Eeu
-          matrix="$(RUST_LOG=trace nix run '.#lstr' -- diff-available-targets $BASE_SHA $HEAD_SHA -- . | jq -c '{include:([(.nixosConfigurations[]? | {type: "nixosConfigurations", target: ., os: "ubuntu-latest"}), (.packages // {} | to_entries[] | .key as $system | .value[] | {type: "packages", target: ., system: $system, os: "ubuntu-latest"})])}')"
+          matrix="$(RUST_LOG=trace nix run '.#lstr' -- diff-available-targets --ci $BASE_SHA $HEAD_SHA -- .)"
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
 
   eval-targets:

@@ -1,7 +1,8 @@
 use std::{path::PathBuf, process::Command, thread};
 
-use anyhow::Result;
+use anyhow::{Context as _, Result, anyhow, bail};
 use log::{error, info, trace, warn};
+use serde_json::{Value, json};
 
 use crate::{
     diff::{log_diff, pretty_json},
@@ -42,11 +43,15 @@ fn eval_available_targets(
 ) -> Result<String> {
     let (tmp_path, tmpdir) = checkout(repo_dir, r#ref.clone())?;
 
-    let out = gen_eval_targets(tmp_path).output()?;
+    let out = gen_eval_targets(tmp_path)
+        .output()
+        .context("Failed to run `nix eval`")?;
     if !out.status.success() {
-        error!(
-            "Evaluation failed with the following error:\n{}",
-            String::from_utf8(out.stderr.clone())?
+        bail!(
+            "Evaluation of available targets at '{}' failed ({}):\n{}",
+            r#ref,
+            out.status,
+            String::from_utf8_lossy(&out.stderr)
         );
     }
 
@@ -62,11 +67,39 @@ fn eval_available_targets(
     Ok(String::from_utf8(out.stdout.clone())?)
 }
 
+/// GitHub Actions matrix: `{"include": [{type, target, system?, os}, ...]}`.
+fn ci_matrix(targets_json: &str) -> Result<String> {
+    let targets: Value = serde_json::from_str(targets_json)?;
+    let mut include = Vec::new();
+
+    for target in targets["nixosConfigurations"].as_array().into_iter().flatten() {
+        include.push(json!({
+            "type": "nixosConfigurations",
+            "target": target,
+            "os": "ubuntu-latest",
+        }));
+    }
+
+    for (system, names) in targets["packages"].as_object().into_iter().flatten() {
+        for target in names.as_array().into_iter().flatten() {
+            include.push(json!({
+                "type": "packages",
+                "target": target,
+                "system": system,
+                "os": "ubuntu-latest",
+            }));
+        }
+    }
+
+    Ok(json!({ "include": include }).to_string())
+}
+
 pub fn diff_available_targets(
     repo_dir: PathBuf,
     base_ref: String,
     head_ref: String,
     destroy_after_use: bool,
+    ci: bool,
 ) -> Result<()> {
     let rd = repo_dir.clone();
     let dau = destroy_after_use.clone();
@@ -77,10 +110,20 @@ pub fn diff_available_targets(
     let handle_head =
         thread::spawn(move || eval_available_targets(repo_dir, hr, destroy_after_use));
 
-    let base_json = handle_base.join().unwrap()?;
-    let head_json = handle_head.join().unwrap()?;
+    let base_json = handle_base
+        .join()
+        .map_err(|_| anyhow!("Base evaluation thread panicked"))?
+        .context("Failed to list targets on base ref")?;
+    let head_json = handle_head
+        .join()
+        .map_err(|_| anyhow!("Head evaluation thread panicked"))?
+        .context("Failed to list targets on head ref")?;
 
-    print!("{head_json}");
+    if ci {
+        println!("{}", ci_matrix(&head_json)?);
+    } else {
+        print!("{head_json}");
+    }
 
     if head_json == base_json {
         info!("There are no diffs");
