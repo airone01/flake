@@ -29,6 +29,9 @@ rules:
       - cetus
       - hercules
       - lyra
+      # Packages
+      - lstr
+      - noctalia
 
   # Other rules
   scope-case:
