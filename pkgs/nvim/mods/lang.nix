@@ -1,4 +1,4 @@
-{
+{lib}: {
   config.vim = {
     lsp = {
       enable = true;
@@ -16,25 +16,29 @@
       lspsaga.enable = true;
     };
 
-    languages =
+    languages = lib.mkMerge [
       {
-        # for each enabled language below:
+        # Options for all languages
         enableDAP = true;
         enableExtraDiagnostics = true;
         enableFormat = true;
         enableTreesitter = true;
       }
-      // # Enabling languages
-      (builtins.listToAttrs (map (name: {
-        inherit name;
-        value = {enable = true;};
-      }) ["assembly" "astro" "bash" "clang" "css" "env" "go" "html" "json" "lua" "markdown" "nix" "php" "python" "rust" "sql" "svelte" "tex" "toml" "tsx" "typescript" "yaml" "zig"]))
-      // # Setting Biome as preferred formatter
-      (builtins.listToAttrs (map (name: {
-        inherit name;
-        value = {format.type = ["biome"];};
-      }) ["astro" "css" "svelte"]))
-      // {
+
+      ( # Enabling languages
+        lib.genAttrs
+        ["assembly" "astro" "bash" "clang" "css" "env" "go" "html" "json" "lua" "markdown" "nix" "php" "python" "rust" "sql" "svelte" "tex" "toml" "tsx" "typescript" "yaml" "zig"]
+        (_: {enable = true;})
+      )
+
+      ( # Setting Biome as preferred formatter
+        lib.genAttrs
+        ["astro" "css" "svelte"]
+        (_: {format.type = ["biome"];})
+      )
+
+      {
+        # Language-specific settings
         assembly.lsp.enable = false;
         env.extraDiagnostics.enable = true;
         nix.extraDiagnostics.enable = true;
@@ -44,6 +48,7 @@
           format.type = ["biome" "prettier"];
         };
         typescript.format.type = ["biome" "prettier"];
-      };
+      }
+    ];
   };
 }

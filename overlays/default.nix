@@ -13,7 +13,7 @@
   nvim-full = final.callPackage ../pkgs/nvim/package.nix {
     inherit inputs;
     additionalNvfModules = [
-      (import ../pkgs/nvim/mods/lang.nix)
+      ((import ../pkgs/nvim/mods/lang.nix) {inherit (prev) lib;})
       (import ../pkgs/nvim/mods/misc.nix)
     ];
   };
