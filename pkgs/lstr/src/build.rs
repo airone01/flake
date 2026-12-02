@@ -1,5 +1,5 @@
 use std::{
-    path::PathBuf,
+    path::Path,
     process::{Command, Stdio},
 };
 
@@ -7,7 +7,7 @@ use anyhow::{Context as _, Result, bail};
 
 use crate::deriv_type::DerivType;
 
-fn gen_build(path: PathBuf, target_type: DerivType, system: String, target: String) -> Command {
+fn gen_build(path: &Path, target_type: &DerivType, system: &str, target: &str) -> Command {
     let mut cmd = Command::new("nix");
     cmd.current_dir(path)
         .arg("build")
@@ -28,10 +28,10 @@ fn gen_get_sys() -> Command {
 }
 
 pub fn build_target(
-    system: Option<String>,
-    target: String,
-    target_type: DerivType,
-    repo_dir: PathBuf,
+    system: Option<&str>,
+    target: &str,
+    target_type: &DerivType,
+    repo_dir: &Path,
 ) -> Result<()> {
     let system = match system {
         Some(system) => system,
@@ -46,12 +46,12 @@ pub fn build_target(
                     String::from_utf8_lossy(&out.stderr)
                 );
             }
-            String::from_utf8(out.stdout)?.trim().to_string()
+            &String::from_utf8(out.stdout)?.trim().to_string()
         }
     };
 
     // stdout/stderr are inherited, so only exit status matters here
-    let status = gen_build(repo_dir, target_type, system, target.clone())
+    let status = gen_build(repo_dir, target_type, system, target)
         .status()
         .context("Failed to run `nix build`")?;
     if !status.success() {
