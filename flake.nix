@@ -91,6 +91,7 @@
 
     devShells = forAllSystems (system: let
       pkgs = nixpkgs.legacyPackages.${system};
+      overlayedPkgs = pkgs.extend (import ./overlays {inherit inputs;});
     in {
       default = pkgs.mkShell {
         buildInputs = with pkgs; [
@@ -108,6 +109,8 @@
           commitlint
         ];
       };
+
+      zola = (import ./pkgs/website2/devShell.nix) {pkgs = overlayedPkgs;};
     });
 
     nixosConfigurations = import ./hosts {inherit nixpkgs inputs;};

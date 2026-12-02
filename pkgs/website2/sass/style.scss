@@ -1,0 +1,123 @@
+$p-black: oklch(5% 0 90);
+$p-white: oklch(98% 0 90);
+$p-darkgreen: oklch(62.2% 0.195 138.6);
+$p-green: oklch(78.8% 0.268 142.5);
+$p-teal: oklch(71.6% 0.134 175.9);
+$p-cyan: oklch(82.4% 0.141 194.8);
+$p-darkred: oklch(45.8% 0.169 33);
+$p-red: oklch(57.1% 0.234 29.2);
+$p-purple: oklch(51.6% 0.248 319.3);
+$p-magenta: oklch(63.8% 0.293 328.4);
+$p-darkyelllow: oklch(71.1% 0.146 95.5);
+$p-yellow: oklch(88.1% 0.192 109.8);
+$p-blue-gray: oklch(60.7% 0.03 285.5);
+$p-beige-gray: oklch(80% 0.041 107.3);
+
+$base-b: $p-black;
+$base-f: $p-white;
+
+@font-face {
+  font-family: "MonoMEK Text";
+  src:
+    local("MonoMEK Text"),
+    url("./fonts/MonoMEK-Text.woff2") format("woff2"),
+    url("./fonts/MonoMEK-Text.otf") format("otf"),
+    monospace;
+  font-weight: normal;
+  font-style: normal;
+}
+
+@font-face {
+  font-family: "MonoMEK Dings";
+  src:
+    local("MonoMEK Dings"),
+    url("./fonts/MonoMEK-Dings.woff2") format("woff2"),
+    url("./fonts/MonoMEK-Dings.otf") format("otf"),
+    monospace;
+  font-weight: normal;
+  font-style: normal;
+}
+
+.ding {
+  font-family: "MonoMEK Dings", monospace;
+
+  &--i {
+    margin-right: 0.2rem;
+  }
+}
+
+.iding {
+  font-family: "MonoMEK Dings", monospace;
+}
+
+html,
+body {
+  height: 100%;
+}
+
+html {
+  $bg-size: 86px;
+  $c1: $p-black;
+  $c2: oklch(13% 0 90);
+  $c3: oklch(17% 0 90);
+
+  background:
+    repeating-conic-gradient(from 30deg, #0000 0 120deg, $c3 0 50%)
+      calc($bg-size / 2) calc($bg-size * tan(30deg) / 2),
+    repeating-conic-gradient(from 30deg, $c1 0 60deg, $c2 0 120deg, $c3 0 50%);
+
+  background-size: $bg-size calc($bg-size * tan(30deg));
+
+  font-family: "MonoMek Text", monospace;
+  font-size: 1.2rem;
+  background-color: $base-b;
+  color: $base-f;
+}
+
+body {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.section {
+  border-style: dashed;
+  border-color: $p-beige-gray;
+
+  background: $p-black;
+
+  padding: 0.25rem 1rem;
+  border-width: 0.2rem;
+}
+
+h1 {
+  font-weight: bold;
+  font-size: 1.5rem;
+  text-transform: uppercase;
+
+  margin: 0.2rem 0;
+}
+
+h2 {
+  font-size: 1.2rem;
+}
+
+a {
+  color: $p-darkred;
+}
+
+ul {
+  list-style-type: lower-roman;
+}
+
+#k {
+  width: 100%;
+  margin: 0;
+  padding-bottom: 0.5rem;
+  text-align: center;
+  color: $p-blue-gray;
+
+  ::after {
+    content: "↑↑↓↓←→←→AB";
+  }
+}
