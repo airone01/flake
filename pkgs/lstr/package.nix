@@ -6,7 +6,7 @@
 }:
 rustPlatform.buildRustPackage {
   pname = "lstr";
-  version = "0.3.0";
+  version = (lib.importTOML ./Cargo.toml).package.version;
 
   src = ./.;
 
