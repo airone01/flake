@@ -66,5 +66,6 @@ in
       (noctalia.meta or {})
       // {
         mainProgram = "noctalia";
+        version = builtins.readFile ./version.txt;
       };
   }
