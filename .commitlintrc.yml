@@ -40,11 +40,6 @@ rules:
     - - lower-case # scope must be lower-case
       - kebab-case # allow kebab-case
 
-  subject-case:
-    - 2
-    - always
-    - - lower-case # subject must start with lower case
-
   subject-empty:
     - 2
     - never # subject cannot be empty
@@ -56,7 +51,7 @@ rules:
   header-max-length:
     - 2
     - always
-    - 72 # keep header (first line) concise
+    - 50
 
   body-leading-blank:
     - 2
