@@ -60,7 +60,9 @@
     );
 
     gitHooks = forAllSystems (
-      system:
+      system: let
+        pkgs = nixpkgs.legacyPackages.${system};
+      in
         inputs.git-hooks.lib.${system}.run {
           src = ./.;
           excludes = [
@@ -73,6 +75,12 @@
             deadnix.enable = true;
             statix.enable = true;
             prettier.enable = true;
+            commitlint = {
+              enable = true;
+              name = "commitlint";
+              entry = "${pkgs.commitlint}/bin/commitlint --edit";
+              stages = ["commit-msg"];
+            };
           };
         }
     );
