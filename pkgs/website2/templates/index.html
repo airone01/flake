@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+
+{% block content %}
+<h1 class="title">
+  Welcome to my humble abode!
+</h1>
+<p><a href="{{ get_url(path='@/blog/_index.md') }}">Browse the blog posts</a>.</p>
+{% endblock content %}

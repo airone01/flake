@@ -1,45 +1,45 @@
-# feature: Zola blog website package with devShells and NixOS modules
+# feature: Zola website
 {
   ai-robots-txt,
+  cacert,
   lib,
-  pkgs,
+  zola,
   zola-386,
   ...
 }:
 pkgs.stdenv.mkDerivation {
   pname = "zola-website";
-  version = "0.1.0";
+  version = builtins.readFile ./version.txt;
 
   src = ./.;
 
-  nativeBuildInputs = [pkgs.zola];
+  nativeBuildInputs = [zola];
 
   zolaTheme = zola-386.overrideAttrs (prev: {
     patches = (prev.patches or []) ++ [./0002-fix-index.html-main-blog-page.patch];
   });
 
-  preBuild = ''
-    mkdir -pv themes/zola.386
-
-    cp -rv $zolaTheme/* themes/zola.386/
-
-    mkdir -pv templates
-    cp -v ${ai-robots-txt}/robots.txt templates/ai.robots.txt
-
-    chmod -Rv +w themes/zola.386
-  '';
-
   buildPhase = ''
     runHook preBuild
 
-    SSL_CERT_FILE="${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt" \
+    SSL_CERT_FILE="${cacert}/etc/ssl/certs/ca-bundle.crt" \
       zola build -o $out
 
     runHook postBuild
   '';
 
+  installPhase = ''
+    runHook preInstall
+
+    find "$zolaTheme" -type f -exec \
+      install -Dvm 666 "{}" "themes/zola.386" \;
+    install -Dvm 644 ${ai-robots-txt}/robots.txt templates/ai.robots.txt
+
+    runHook postInstall
+  '';
+
   meta = with lib; {
-    description = "Retro Zola blog";
+    description = "My Zola website";
     homepage = "https://air1.one";
     license = licenses.mit;
   };
