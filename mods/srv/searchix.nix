@@ -6,7 +6,6 @@
   lib,
   pkgs,
   config,
-  inputs,
   ...
 }: let
   appPort = 51313;
@@ -29,7 +28,7 @@
     LockPersonality = true;
   };
 in {
-  imports = [inputs.searchix.nixosModules.web];
+  imports = [./searchix];
 
   systemd.services.searchix = {
     wants = ["network-online.target"];
