@@ -3,11 +3,12 @@
   ai-robots-txt,
   cacert,
   lib,
+  stdenvNoCC,
   zola,
   zola-386,
   ...
 }:
-pkgs.stdenv.mkDerivation {
+stdenvNoCC.mkDerivation {
   pname = "zola-website";
   version = builtins.readFile ./version.txt;
 
