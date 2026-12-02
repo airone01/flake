@@ -17,7 +17,6 @@
     kitty
     localsend
     mc # midnight commander
-    obsidian
     pfetch
     qbittorrent
     ranger
@@ -62,10 +61,7 @@
   };
 
   nixpkgs.config.allowUnfreePredicate = pkg:
-    builtins.elem (lib.getName pkg) [
-      "discord"
-      "obsidian"
-    ];
+    builtins.elem (lib.getName pkg) ["discord"];
 
   services = {
     resolved.enable = true;
