@@ -1,5 +1,19 @@
 # Changelog
 
+## [14.1.0](https://github.com/airone01/flake/compare/flake-v14.0.0...flake-v14.1.0) (2026-12-02)
+
+
+### Features
+
+* **website2:** init ([a14f9d4](https://github.com/airone01/flake/commit/a14f9d4828dfb38113101019272f3d39961052fc))
+
+
+### Bug Fixes
+
+* **flake:** disable cargo-outdated ([3347f41](https://github.com/airone01/flake/commit/3347f419baae346fe4a6e0cdf6b927060a74a818))
+* **noctalia:** update .face hash ([986d5b1](https://github.com/airone01/flake/commit/986d5b1ac01f30177714d38518a976c0ac20a937))
+* **nvim:** apply nvim-full as default editor ([617fc6d](https://github.com/airone01/flake/commit/617fc6dc29b61bb2fb121cf85d4b61a3d876abb8))
+
 ## [14.0.0](https://github.com/airone01/flake/compare/flake-v13.3.1...flake-v14.0.0) (2026-11-27)
 
 
