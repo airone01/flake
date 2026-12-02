@@ -5,13 +5,10 @@
   ...
 }: {
   nixpkgs.config.allowUnfreePredicate = pkg:
-    builtins.elem (lib.getName pkg) [
-      "steam"
-    ];
+    builtins.elem (lib.getName pkg) ["steam"];
 
   environment.systemPackages = with pkgs; [
     gamescope
-    lutris
     prismlauncher
     typer
   ];
