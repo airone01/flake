@@ -1,7 +1,7 @@
 use std::fmt::Display;
 use std::{path::PathBuf, process::Command, thread};
 
-use anyhow::{Result, bail};
+use anyhow::{Context as _, Result, anyhow, bail};
 use log::{error, info, trace, warn};
 
 use crate::deriv_type::DerivType;
@@ -51,21 +51,24 @@ fn eval_one_target(
     r#ref: String,
     destroy_after_use: bool,
 ) -> Result<String> {
-    let (tmp_path, tmpdir) = checkout(repo_dir, r#ref)?;
+    let (tmp_path, tmpdir) = checkout(repo_dir, r#ref.clone())?;
 
     let out = (match target_type {
         DerivType::Package => gen_eval_package,
         DerivType::NixosConfiguration => gen_eval_nixos_configuration,
-    })(tmp_path, target)
-    .output()?;
+    })(tmp_path, target.clone())
+    .output()
+    .context("Failed to run `nix eval`")?;
     if !out.status.success() {
-        error!(
-            "Evaluation failed with the following error:\n{}",
-            String::from_utf8(out.stderr.clone())?
+        bail!(
+            "Evaluation of '{target}' at '{}' failed ({}):\n{}",
+            r#ref,
+            out.status,
+            String::from_utf8_lossy(&out.stderr)
         );
     }
 
-    let json = pretty_json(String::from_utf8(out.stdout.clone())?)?;
+    let json = pretty_json(String::from_utf8(out.stdout)?)?;
     if destroy_after_use {
         trace!("Destroying '{}' after use", tmpdir.path().to_str().unwrap());
         tmpdir
@@ -79,13 +82,15 @@ fn eval_one_target(
 }
 
 #[derive(Debug, Clone, Eq, PartialEq)]
-struct TargetDiffErr;
+pub struct TargetDiffErr;
 
 impl Display for TargetDiffErr {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         write!(f, "target versions differ")
     }
 }
+
+impl std::error::Error for TargetDiffErr {}
 
 pub fn diff_target(
     target: String,
@@ -107,18 +112,25 @@ pub fn diff_target(
         eval_one_target(target, target_type, repo_dir, hr, destroy_after_use)
     });
 
-    let base_join = handle_base.join().unwrap();
-    let base_attrpath = base_join.unwrap_or(String::from("{}"));
-    let head_attrpath = handle_head
+    let base_join = handle_base
         .join()
-        .unwrap()
-        .expect("Head derivation should evaluate!");
+        .map_err(|_| anyhow!("Base evaluation thread panicked"))?;
+    let head_join = handle_head
+        .join()
+        .map_err(|_| anyhow!("Head evaluation thread panicked"))?;
+
+    // The target may not exist on base yet
+    let base_attrpath = base_join.unwrap_or_else(|err| {
+        warn!("Base evaluation failed, treating target as new: {err:#}");
+        String::from("{}")
+    });
+    let head_attrpath = head_join.context("Head derivation failed to evaluate")?;
 
     if base_attrpath == head_attrpath {
         info!("There are no diffs");
     } else {
         log_diff(&base_ref, &head_ref, base_attrpath, head_attrpath);
-        bail!(TargetDiffErr);
+        return Err(TargetDiffErr.into());
     }
 
     Ok(())

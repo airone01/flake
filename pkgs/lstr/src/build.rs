@@ -3,8 +3,7 @@ use std::{
     process::{Command, Stdio},
 };
 
-use anyhow::Result;
-use log::error;
+use anyhow::{Context as _, Result, bail};
 
 use crate::deriv_type::DerivType;
 
@@ -34,15 +33,29 @@ pub fn build_target(
     target_type: DerivType,
     repo_dir: PathBuf,
 ) -> Result<()> {
-    let system = system
-        .unwrap_or_else(|| String::from_utf8(gen_get_sys().output().unwrap().stdout).unwrap());
-    let out = gen_build(repo_dir, target_type, system, target).output()?;
+    let system = match system {
+        Some(system) => system,
+        None => {
+            let out = gen_get_sys()
+                .output()
+                .context("Failed to run `nix eval` for the current system")?;
+            if !out.status.success() {
+                bail!(
+                    "Could not determine the current system ({}):\n{}",
+                    out.status,
+                    String::from_utf8_lossy(&out.stderr)
+                );
+            }
+            String::from_utf8(out.stdout)?.trim().to_string()
+        }
+    };
 
-    if !out.status.success() {
-        error!(
-            "Build failed with the following error:\n{}",
-            String::from_utf8(out.stderr)?
-        );
+    // stdout/stderr are inherited, so only exit status matters here
+    let status = gen_build(repo_dir, target_type, system, target.clone())
+        .status()
+        .context("Failed to run `nix build`")?;
+    if !status.success() {
+        bail!("Build of '{target}' failed ({status})");
     }
 
     Ok(())

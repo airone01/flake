@@ -8,14 +8,18 @@ pub mod targets;
 use std::{
     ffi::{OsStr, OsString},
     path::PathBuf,
+    process::ExitCode,
     str::FromStr,
 };
 
+use anyhow::{Result, anyhow};
 use clap::{Parser, Subcommand};
-use log::trace;
+use log::{error, trace};
 
 use crate::{
-    build::build_target, deriv_type::DerivType, target::diff_target,
+    build::build_target,
+    deriv_type::DerivType,
+    target::{TargetDiffErr, diff_target},
     targets::diff_available_targets,
 };
 
@@ -57,6 +61,8 @@ enum Commands {
         head: Option<OsString>,
         #[arg(last = true, help = "Repo path")]
         path: Option<OsString>,
+        #[arg(long, help = "Output a GitHub Actions matrix instead of the raw targets")]
+        ci: bool,
     },
     #[command(arg_required_else_help = true, about = "Builds a target")]
     BuildTarget {
@@ -76,10 +82,39 @@ enum Commands {
     },
 }
 
-fn main() {
+const EXIT_NEEDS_REBUILD: u8 = 10;
+
+fn main() -> ExitCode {
     colog::init();
     let args = Cli::try_parse().unwrap_or_else(|error| error.exit());
 
+    match run(args) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(err) if err.is::<TargetDiffErr>() => ExitCode::from(EXIT_NEEDS_REBUILD),
+        Err(err) => {
+            error!("{err:#}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn utf8(arg: OsString, name: &str) -> Result<String> {
+    arg.into_string()
+        .map_err(|_| anyhow!("{name} is not valid UTF-8"))
+}
+
+fn ref_or(arg: Option<OsString>, name: &str, default: &str) -> Result<String> {
+    arg.map(|a| utf8(a, name))
+        .transpose()
+        .map(|r| r.unwrap_or_else(|| default.to_string()))
+}
+
+fn deriv_type(arg: &OsStr) -> Result<DerivType> {
+    let s = arg.to_str().unwrap_or("package");
+    DerivType::from_str(s).map_err(|_| anyhow!("Unknown target type '{s}'"))
+}
+
+fn run(args: Cli) -> Result<()> {
     match args.command {
         Commands::DiffTarget {
             target_type,
@@ -96,38 +131,27 @@ fn main() {
                     base = None;
                 }
             }
-            let base = base
-                .as_deref()
-                .map(|s| s.to_str().unwrap())
-                .unwrap_or("main");
-            let head = head
-                .as_deref()
-                .map(|s| s.to_str().unwrap())
-                .unwrap_or("HEAD");
-            let path = path.as_deref().unwrap_or_else(|| OsStr::new(""));
+            let base = ref_or(base, "Base ref", "main")?;
+            let head = ref_or(head, "Head ref", "HEAD")?;
+            let path = PathBuf::from(path.unwrap_or_default());
             trace!(
                 "Evaluating diff with base {base} and head {head} at '{}'",
-                path.to_string_lossy()
+                path.display()
             );
-            let mut path_buf = PathBuf::new();
-            path_buf.push(path);
             diff_target(
-                target
-                    .into_string()
-                    .expect("Package should be a valid value."),
-                DerivType::from_str(target_type.to_str().unwrap_or("package"))
-                    .expect("Could not infer target type from value."),
-                path_buf,
-                base.to_string(),
-                head.to_string(),
+                utf8(target, "Target")?,
+                deriv_type(&target_type)?,
+                path,
+                base,
+                head,
                 true,
             )
-            .unwrap();
         }
         Commands::DiffAvailableTargets {
             mut base,
             mut head,
             mut path,
+            ci,
         } => {
             if path.is_none() {
                 path = head;
@@ -137,22 +161,14 @@ fn main() {
                     base = None;
                 }
             }
-            let base = base
-                .as_deref()
-                .map(|s| s.to_str().unwrap())
-                .unwrap_or("main");
-            let head = head
-                .as_deref()
-                .map(|s| s.to_str().unwrap())
-                .unwrap_or("HEAD");
-            let path = path.as_deref().unwrap_or_else(|| OsStr::new(""));
+            let base = ref_or(base, "Base ref", "main")?;
+            let head = ref_or(head, "Head ref", "HEAD")?;
+            let path = PathBuf::from(path.unwrap_or_default());
             trace!(
                 "Evaluating diff with base {base} and head {head} at '{}'.",
-                path.to_string_lossy()
+                path.display()
             );
-            let mut path_buf = PathBuf::new();
-            path_buf.push(path);
-            diff_available_targets(path_buf, base.to_string(), head.to_string(), true).unwrap();
+            diff_available_targets(path, base, head, true, ci)
         }
         Commands::BuildTarget {
             target_type,
@@ -160,17 +176,12 @@ fn main() {
             path,
             system,
         } => {
-            let path = path.as_deref().unwrap_or_else(|| OsStr::new(""));
-            let mut path_buf = PathBuf::new();
-            path_buf.push(path);
             build_target(
-                system.and_then(|s| s.into_string().ok()),
-                target.into_string().unwrap(),
-                DerivType::from_str(target_type.to_str().unwrap_or("package"))
-                    .expect("Could not infer target type from value."),
-                path_buf,
+                system.map(|s| utf8(s, "System")).transpose()?,
+                utf8(target, "Target")?,
+                deriv_type(&target_type)?,
+                PathBuf::from(path.unwrap_or_default()),
             )
-            .unwrap();
         }
     }
 }
