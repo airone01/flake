@@ -66,5 +66,8 @@
     nmap
     onefetch
     ripgrep
+
+    # LLMs
+    claude-code
   ];
 }
