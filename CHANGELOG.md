@@ -1,5 +1,20 @@
 # Changelog
 
+## [14.2.0](https://github.com/airone01/flake/compare/flake-v14.1.0...flake-v14.2.0) (2026-12-02)
+
+
+### Features
+
+* random branch alias ([a8b6c27](https://github.com/airone01/flake/commit/a8b6c275f88cbeed165e3db4d340a61603750af3))
+
+
+### Bug Fixes
+
+* all inputs use the same nixpkgs source ([b652321](https://github.com/airone01/flake/commit/b6523212d8896ff33478e6c74860ce9e46d6ef36))
+* **nvim:** merge languages correctly ([6549f5c](https://github.com/airone01/flake/commit/6549f5c5c06186a2f446f71cd5a83ce55060a0f2))
+* **searchix:** add nixos options and remove input dep ([67c9dd6](https://github.com/airone01/flake/commit/67c9dd68679bc69b636535e2ba1356b6f8fe0b92))
+* **website:** avoid 'pkgs' usage ([dfeb511](https://github.com/airone01/flake/commit/dfeb5114e494f71d08b01f979de4bbec41cd2fd7))
+
 ## [14.1.0](https://github.com/airone01/flake/compare/flake-v14.0.0...flake-v14.1.0) (2026-12-02)
 
 
