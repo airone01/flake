@@ -7,11 +7,23 @@ use anyhow::{Context as _, Result, bail};
 
 use crate::deriv_type::DerivType;
 
-fn gen_build(path: &Path, target_type: &DerivType, system: &str, target: &str) -> Command {
+fn gen_build_package(path: &Path, target: &str, system: &str) -> Command {
     let mut cmd = Command::new("nix");
     cmd.current_dir(path)
         .arg("build")
-        .arg(format!(".#{}.{system}.{target}", target_type.as_str()))
+        .arg(format!(".#packages.{system}.{target}"))
+        .stdout(Stdio::inherit())
+        .stderr(Stdio::inherit());
+    cmd
+}
+
+fn gen_build_nixos_configuration(path: &Path, target: &str, _system: &str) -> Command {
+    let mut cmd = Command::new("nix");
+    cmd.current_dir(path)
+        .arg("build")
+        .arg(format!(
+            ".#nixosConfigurations.{target}.config.system.build.toplevel"
+        ))
         .stdout(Stdio::inherit())
         .stderr(Stdio::inherit());
     cmd
@@ -51,9 +63,12 @@ pub fn build_target(
     };
 
     // stdout/stderr are inherited, so only exit status matters here
-    let status = gen_build(repo_dir, target_type, system, target)
-        .status()
-        .context("Failed to run `nix build`")?;
+    let status = (match target_type {
+        DerivType::Package => gen_build_package,
+        DerivType::NixosConfiguration => gen_build_nixos_configuration,
+    })(&repo_dir, target, system)
+    .status()
+    .context("Failed to run `nix build`")?;
     if !status.success() {
         bail!("Build of '{target}' failed ({status})");
     }

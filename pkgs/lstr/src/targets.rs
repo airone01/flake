@@ -28,7 +28,10 @@ let
     builtins.attrNames sysPkgs
   ) (outputs.packages or {});
 
-  nixosConfigurations = builtins.attrNames (outputs.nixosConfigurations or {});
+  nixosConfigurations = builtins.mapAttrs (
+    _: cfg:
+    cfg.pkgs.stdenv.hostPlatform.system
+  ) (outputs.nixosConfigurations or {});
 in {
   inherit packages nixosConfigurations;
 }
@@ -64,14 +67,21 @@ fn eval_available_targets(repo_dir: &Path, r#ref: &str, destroy_after_use: bool)
     Ok(String::from_utf8(out.stdout.clone())?)
 }
 
+fn runner_for(system: Option<&str>) -> &'static str {
+    match system {
+        Some("aarch64-linux") => "ubuntu-24.04-arm",
+        _ => "ubuntu-latest",
+    }
+}
+
 /// One GitHub Actions matrix entry: `{type, target, system?, os}`.
 pub fn ci_item(target_type: &DerivType, target: &str, system: Option<&str>) -> Value {
     let mut item = json!({
         "type": target_type.as_str(),
         "target": target,
-        "os": "ubuntu-latest",
+        "os": runner_for(system),
     });
-    if let (DerivType::Package, Some(system)) = (target_type, system) {
+    if let Some(system) = system {
         item["system"] = json!(system);
     }
     item
@@ -82,13 +92,16 @@ fn ci_matrix(targets_json: &str) -> Result<String> {
     let targets: Value = serde_json::from_str(targets_json)?;
     let mut include = Vec::new();
 
-    for target in targets["nixosConfigurations"]
-        .as_array()
+    for (target, system) in targets["nixosConfigurations"]
+        .as_object()
         .into_iter()
         .flatten()
-        .filter_map(Value::as_str)
     {
-        include.push(ci_item(&DerivType::NixosConfiguration, target, None));
+        include.push(ci_item(
+            &DerivType::NixosConfiguration,
+            target,
+            system.as_str(),
+        ));
     }
 
     for (system, names) in targets["packages"].as_object().into_iter().flatten() {
