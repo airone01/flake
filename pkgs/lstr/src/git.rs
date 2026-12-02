@@ -1,10 +1,10 @@
 use anyhow::{Context as _, Result};
 use git2::Repository;
 use log::trace;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use tempdir::TempDir;
 
-pub fn checkout(repo_dir: PathBuf, arg_ref: String) -> Result<(PathBuf, TempDir)> {
+pub fn checkout(repo_dir: &Path, arg_ref: &str) -> Result<(PathBuf, TempDir)> {
     let tmpdir = TempDir::new("lstr").context("Failed create temporary directory")?;
     let mut tmp_path = tmpdir.path().to_path_buf();
     if tmp_path.is_symlink() {

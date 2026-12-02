@@ -32,8 +32,9 @@ impl DerivType {
     }
 }
 
+#[cfg(test)]
 mod tests {
-    use crate::deriv_type::DerivType;
+    use super::*;
     use std::str::FromStr as _;
 
     #[test]

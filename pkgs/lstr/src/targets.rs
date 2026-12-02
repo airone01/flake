@@ -1,4 +1,4 @@
-use std::{path::PathBuf, process::Command, thread};
+use std::{path::Path, process::Command, thread};
 
 use anyhow::{Context as _, Result, anyhow, bail};
 use log::{error, info, trace, warn};
@@ -10,7 +10,7 @@ use crate::{
     git::checkout,
 };
 
-fn gen_eval_targets(path: PathBuf) -> Command {
+fn gen_eval_targets(path: &Path) -> Command {
     let mut cmd = Command::new("nix");
     cmd.current_dir(path)
         .arg("eval")
@@ -37,14 +37,10 @@ in {
     cmd
 }
 
-fn eval_available_targets(
-    repo_dir: PathBuf,
-    r#ref: String,
-    destroy_after_use: bool,
-) -> Result<String> {
-    let (tmp_path, tmpdir) = checkout(repo_dir, r#ref.clone())?;
+fn eval_available_targets(repo_dir: &Path, r#ref: &str, destroy_after_use: bool) -> Result<String> {
+    let (tmp_path, tmpdir) = checkout(repo_dir, r#ref)?;
 
-    let out = gen_eval_targets(tmp_path)
+    let out = gen_eval_targets(&tmp_path)
         .output()
         .context("Failed to run `nix eval`")?;
     if !out.status.success() {
@@ -110,27 +106,24 @@ fn ci_matrix(targets_json: &str) -> Result<String> {
 }
 
 pub fn diff_available_targets(
-    repo_dir: PathBuf,
-    base_ref: String,
-    head_ref: String,
+    repo_dir: &Path,
+    base_ref: &str,
+    head_ref: &str,
     destroy_after_use: bool,
     ci: bool,
 ) -> Result<()> {
-    let rd = repo_dir.clone();
-    let dau = destroy_after_use.clone();
-    let br = base_ref.clone();
-    let hr = head_ref.clone();
+    let eval = |r#ref: &str| eval_available_targets(repo_dir, r#ref, destroy_after_use);
 
-    let handle_base = thread::spawn(move || eval_available_targets(rd, br, dau));
-    let handle_head =
-        thread::spawn(move || eval_available_targets(repo_dir, hr, destroy_after_use));
+    let (base_json, head_json) = thread::scope(|s| {
+        let base = s.spawn(|| eval(base_ref));
+        let head = s.spawn(|| eval(head_ref));
+        (base.join(), head.join())
+    });
 
-    let base_json = handle_base
-        .join()
+    let base_json = base_json
         .map_err(|_| anyhow!("Base evaluation thread panicked"))?
         .context("Failed to list targets on base ref")?;
-    let head_json = handle_head
-        .join()
+    let head_json = head_json
         .map_err(|_| anyhow!("Head evaluation thread panicked"))?
         .context("Failed to list targets on head ref")?;
 
@@ -143,8 +136,8 @@ pub fn diff_available_targets(
     if head_json == base_json {
         info!("There are no diffs");
     } else {
-        let base_pretty = pretty_json(base_json)?;
-        let head_pretty = pretty_json(head_json)?;
+        let base_pretty = pretty_json(&base_json)?;
+        let head_pretty = pretty_json(&head_json)?;
 
         log_diff(&base_ref, &head_ref, base_pretty, head_pretty);
     }

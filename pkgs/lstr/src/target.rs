@@ -1,5 +1,5 @@
 use std::fmt::Display;
-use std::{path::PathBuf, process::Command, thread};
+use std::{path::Path, process::Command, thread};
 
 use anyhow::{Context as _, Result, anyhow, bail};
 use log::{error, info, trace, warn};
@@ -8,7 +8,7 @@ use crate::deriv_type::DerivType;
 use crate::diff::{log_diff, pretty_json};
 use crate::git::checkout;
 
-fn gen_eval_package(path: PathBuf, target: String, system: Option<String>) -> Command {
+fn gen_eval_package(path: &Path, target: &str, system: Option<&str>) -> Command {
     let system = system.map_or_else(
         || "builtins.currentSystem".to_string(),
         |s| format!("\"{s}\""),
@@ -30,7 +30,7 @@ in
     cmd
 }
 
-fn gen_eval_nixos_configuration(path: PathBuf, target: String, _system: Option<String>) -> Command {
+fn gen_eval_nixos_configuration(path: &Path, target: &str, _system: Option<&str>) -> Command {
     let mut cmd = Command::new("nix");
     cmd.current_dir(path)
         .arg("eval")
@@ -49,19 +49,19 @@ in
 }
 
 fn eval_one_target(
-    target: String,
-    target_type: DerivType,
-    system: Option<String>,
-    repo_dir: PathBuf,
-    r#ref: String,
+    target: &str,
+    target_type: &DerivType,
+    system: Option<&str>,
+    repo_dir: &Path,
+    r#ref: &str,
     destroy_after_use: bool,
 ) -> Result<String> {
-    let (tmp_path, tmpdir) = checkout(repo_dir, r#ref.clone())?;
+    let (tmp_path, tmpdir) = checkout(repo_dir, r#ref)?;
 
     let out = (match target_type {
         DerivType::Package => gen_eval_package,
         DerivType::NixosConfiguration => gen_eval_nixos_configuration,
-    })(tmp_path, target.clone(), system)
+    })(&tmp_path, target, system)
     .output()
     .context("Failed to run `nix eval`")?;
     if !out.status.success() {
@@ -73,7 +73,7 @@ fn eval_one_target(
         );
     }
 
-    let json = pretty_json(String::from_utf8(out.stdout)?)?;
+    let json = pretty_json(&String::from_utf8(out.stdout)?)?;
     if destroy_after_use {
         trace!("Destroying '{}' after use", tmpdir.path().to_str().unwrap());
         tmpdir
@@ -98,33 +98,33 @@ impl Display for TargetDiffErr {
 impl std::error::Error for TargetDiffErr {}
 
 pub fn diff_target(
-    target: String,
-    target_type: DerivType,
-    system: Option<String>,
-    repo_dir: PathBuf,
-    base_ref: String,
-    head_ref: String,
+    target: &str,
+    target_type: &DerivType,
+    system: Option<&str>,
+    repo_dir: &Path,
+    base_ref: &str,
+    head_ref: &str,
     destroy_after_use: bool,
 ) -> Result<bool> {
-    let rd = repo_dir.clone();
-    let dau = destroy_after_use.clone();
-    let tt = target_type.clone();
-    let tg = target.clone();
-    let sy = system.clone();
-    let br = base_ref.clone();
-    let hr = head_ref.clone();
+    let eval = |r#ref: &str| {
+        eval_one_target(
+            target,
+            target_type,
+            system,
+            repo_dir,
+            r#ref,
+            destroy_after_use,
+        )
+    };
 
-    let handle_base = thread::spawn(move || eval_one_target(tg, tt, sy, rd, br, dau));
-    let handle_head = thread::spawn(move || {
-        eval_one_target(target, target_type, system, repo_dir, hr, destroy_after_use)
+    let (base_join, head_join) = thread::scope(|s| {
+        let base = s.spawn(|| eval(base_ref));
+        let head = s.spawn(|| eval(head_ref));
+        (base.join(), head.join())
     });
 
-    let base_join = handle_base
-        .join()
-        .map_err(|_| anyhow!("Base evaluation thread panicked"))?;
-    let head_join = handle_head
-        .join()
-        .map_err(|_| anyhow!("Head evaluation thread panicked"))?;
+    let base_join = base_join.map_err(|_| anyhow!("Base evaluation thread panicked"))?;
+    let head_join = head_join.map_err(|_| anyhow!("Head evaluation thread panicked"))?;
 
     // The target may not exist on base yet
     let base_attrpath = base_join.unwrap_or_else(|err| {

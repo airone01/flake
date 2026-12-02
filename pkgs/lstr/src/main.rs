@@ -161,12 +161,12 @@ fn run(args: Cli) -> Result<()> {
             let system = system.map(|s| utf8(s, "System")).transpose()?;
 
             let changed = diff_target(
-                target.clone(),
-                target_type.clone(),
-                system.clone(),
-                path,
-                base,
-                head,
+                &target,
+                &target_type,
+                system.as_deref(),
+                &path,
+                &base,
+                &head,
                 true,
             )?;
 
@@ -200,7 +200,7 @@ fn run(args: Cli) -> Result<()> {
                 "Evaluating diff with base {base} and head {head} at '{}'.",
                 path.display()
             );
-            diff_available_targets(path, base, head, true, ci)
+            diff_available_targets(&path, &base, &head, true, ci)
         }
         Commands::Build {
             target_type,
@@ -208,10 +208,10 @@ fn run(args: Cli) -> Result<()> {
             path,
             system,
         } => build_target(
-            system.map(|s| utf8(s, "System")).transpose()?,
-            utf8(target, "Target")?,
-            deriv_type(&target_type)?,
-            PathBuf::from(path.unwrap_or_default()),
+            system.map(|s| utf8(s, "System")).transpose()?.as_deref(),
+            &utf8(target, "Target")?,
+            &deriv_type(&target_type)?,
+            &PathBuf::from(path.unwrap_or_default()),
         ),
     }
 }
