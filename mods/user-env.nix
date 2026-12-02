@@ -24,6 +24,7 @@
       gtca = "git commit --amend";
       gtcc = "git checkout";
       gtccb = "git checkout -b";
+      gtccbr = "git checkout -b \"misc-$(openssl rand -hex 4)\"";
       gtd = "git diff";
       gtdc = "git diff --cached";
       gtrm = "git rm --cached";
