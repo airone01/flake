@@ -15,12 +15,13 @@ use std::{
 use anyhow::{Result, anyhow};
 use clap::{Parser, Subcommand};
 use log::{error, trace};
+use serde_json::json;
 
 use crate::{
     build::build_target,
     deriv_type::DerivType,
     target::{TargetDiffErr, diff_target},
-    targets::diff_available_targets,
+    targets::{ci_item, diff_available_targets},
 };
 
 #[derive(Parser, Debug)]
@@ -37,7 +38,7 @@ enum Commands {
         about = "Diffs the evaluation of a target",
         after_help = "Returns whether the target should be built."
     )]
-    DiffTarget {
+    Changed {
         #[arg(value_name = "TYPE", help = "Target type")]
         target_type: OsString,
         #[arg(value_name = "TARGET", help = "Target name")]
@@ -48,24 +49,39 @@ enum Commands {
         head: Option<OsString>,
         #[arg(last = true, help = "Repo path")]
         path: Option<OsString>,
+        #[arg(
+            value_name = "SYSTEM",
+            help = "Nix system, if target is a package",
+            long = "system",
+            short = 's'
+        )]
+        system: Option<OsString>,
+        #[arg(
+            long,
+            help = "Output a JSON status instead of exiting with 10 on changes"
+        )]
+        ci: bool,
     },
     #[command(
         arg_required_else_help = true,
         about = "Diffs the list of available targets",
         after_help = "Returns the JSON of targets that should be built."
     )]
-    DiffAvailableTargets {
+    List {
         #[arg(value_name = "REF", help = "Base ref")]
         base: Option<OsString>,
         #[arg(value_name = "REF", help = "Head ref")]
         head: Option<OsString>,
         #[arg(last = true, help = "Repo path")]
         path: Option<OsString>,
-        #[arg(long, help = "Output a GitHub Actions matrix instead of the raw targets")]
+        #[arg(
+            long,
+            help = "Output a GitHub Actions matrix instead of the raw targets"
+        )]
         ci: bool,
     },
     #[command(arg_required_else_help = true, about = "Builds a target")]
-    BuildTarget {
+    Build {
         #[arg(value_name = "TYPE", help = "Target type")]
         target_type: OsString,
         #[arg(value_name = "TARGET", help = "Target name")]
@@ -116,12 +132,14 @@ fn deriv_type(arg: &OsStr) -> Result<DerivType> {
 
 fn run(args: Cli) -> Result<()> {
     match args.command {
-        Commands::DiffTarget {
+        Commands::Changed {
             target_type,
             target,
             mut base,
             mut head,
             mut path,
+            system,
+            ci,
         } => {
             if path.is_none() {
                 path = head;
@@ -138,16 +156,30 @@ fn run(args: Cli) -> Result<()> {
                 "Evaluating diff with base {base} and head {head} at '{}'",
                 path.display()
             );
-            diff_target(
-                utf8(target, "Target")?,
-                deriv_type(&target_type)?,
+            let target = utf8(target, "Target")?;
+            let target_type = deriv_type(&target_type)?;
+            let system = system.map(|s| utf8(s, "System")).transpose()?;
+
+            let changed = diff_target(
+                target.clone(),
+                target_type.clone(),
+                system.clone(),
                 path,
                 base,
                 head,
                 true,
-            )
+            )?;
+
+            if ci {
+                let mut item = ci_item(&target_type, &target, system.as_deref());
+                item["needs_rebuild"] = json!(changed);
+                println!("{item}");
+            } else if changed {
+                return Err(TargetDiffErr.into());
+            }
+            Ok(())
         }
-        Commands::DiffAvailableTargets {
+        Commands::List {
             mut base,
             mut head,
             mut path,
@@ -170,18 +202,16 @@ fn run(args: Cli) -> Result<()> {
             );
             diff_available_targets(path, base, head, true, ci)
         }
-        Commands::BuildTarget {
+        Commands::Build {
             target_type,
             target,
             path,
             system,
-        } => {
-            build_target(
-                system.map(|s| utf8(s, "System")).transpose()?,
-                utf8(target, "Target")?,
-                deriv_type(&target_type)?,
-                PathBuf::from(path.unwrap_or_default()),
-            )
-        }
+        } => build_target(
+            system.map(|s| utf8(s, "System")).transpose()?,
+            utf8(target, "Target")?,
+            deriv_type(&target_type)?,
+            PathBuf::from(path.unwrap_or_default()),
+        ),
     }
 }

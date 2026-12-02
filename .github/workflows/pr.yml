@@ -27,7 +27,7 @@ jobs:
         name: Discover Targets
         run: |
           set -Eeu
-          matrix="$(RUST_LOG=trace nix run '.#lstr' -- diff-available-targets --ci $BASE_SHA $HEAD_SHA -- .)"
+          matrix="$(RUST_LOG=trace nix run '.#lstr' -- list --ci $BASE_SHA $HEAD_SHA -- .)"
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
 
   eval-targets:
@@ -53,33 +53,18 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          SYSTEM: ${{ matrix.system }}
         run: |
-          set -u
-          rc=0
-          RUST_LOG=trace nix run '.#lstr' -- diff-target '${{ matrix.type }}' '${{ matrix.target }}' $BASE_SHA $HEAD_SHA -- . || rc=$?
-          case "$rc" in
-            0)
-              needs_rebuild=false
-              ;;
-            10)
-              needs_rebuild=true
-              ;;
-            *)
-              echo "Unexpectde exit code $rc"
-              exit "$rc"
-              ;;
-          esac
-          mkdir -p target-status
-          jq -nc \
-            --argjson item '${{ toJSON(matrix) }}' \
-            --argjson rc "$rc" \
-            --argjson needs_rebuild "$needs_rebuild" \
-            '$item + {rc: $rc, needs_rebuild: $needs_rebuild}' \
-            > "target-status/${{ strategy.job-index }}.json"
+          set -Eeuo pipefail
+          mkdir -p .lstr-status
+          RUST_LOG=trace nix run '.#lstr' -- changed --ci ${SYSTEM:+--system "$SYSTEM"} \
+            '${{ matrix.type }}' '${{ matrix.target }}' "$BASE_SHA" "$HEAD_SHA" -- . \
+            > ".lstr-status/${{ strategy.job-index }}.json"
       - uses: actions/upload-artifact@v4
         with:
-          name: target-status-${{ strategy.job-index }}
-          path: target-status/${{ strategy.job-index }}.json
+          name: .lstr-status-${{ strategy.job-index }}
+          path: .lstr-status/${{ strategy.job-index }}.json
+          include-hidden-files: true
           if-no-files-found: error
 
   prepare-build:
@@ -92,14 +77,14 @@ jobs:
     steps:
       - uses: actions/download-artifact@v8
         with:
-          pattern: target-status-*
+          pattern: .lstr-status-*
           path: all-statuses
           merge-multiple: true
       - name: Preare Build Matrix
         id: build-matrix
         run: |
           set -Eeuo pipefail
-          filtered="$(jq -sc '{include: [.[] | select(.needs_rebuild == true) | del(.rc, .needs_rebuild)]}' all-statuses/*.json)"
+          filtered="$(jq -sc '{include: [.[] | select(.needs_rebuild == true) | del(.needs_rebuild)]}' all-statuses/*.json)"
           has_targets="$(jq -r 'if (.include | length) > 0 then "true" else "false" end' <<< "$filtered")"
           echo "matrix=$filtered" >> "$GITHUB_OUTPUT"
           echo "has_targets=$has_targets" >> "$GITHUB_OUTPUT"
@@ -122,7 +107,7 @@ jobs:
           name: airone01
           authToken: "${{ secrets.CACHIX_AUTH_TOKEN }}"
       - name: Build Derivation
-        run: RUST_LOG=trace nix run '.#lstr' -- build-target '${{ matrix.type }}' '${{ matrix.target }}' -- .
+        run: RUST_LOG=trace nix run '.#lstr' -- build '${{ matrix.type }}' '${{ matrix.target }}' -- .
 
   no-build-failures:
     name: No Build Failures

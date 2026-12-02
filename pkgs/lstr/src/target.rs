@@ -8,7 +8,11 @@ use crate::deriv_type::DerivType;
 use crate::diff::{log_diff, pretty_json};
 use crate::git::checkout;
 
-fn gen_eval_package(path: PathBuf, target: String) -> Command {
+fn gen_eval_package(path: PathBuf, target: String, system: Option<String>) -> Command {
+    let system = system.map_or_else(
+        || "builtins.currentSystem".to_string(),
+        |s| format!("\"{s}\""),
+    );
     let mut cmd = Command::new("nix");
     cmd.current_dir(path)
         .arg("eval")
@@ -20,13 +24,13 @@ let
   flake = builtins.getFlake (toString ./.);
   system_name = \"{target}\";
 in
-  flake.outputs.packages.${{builtins.currentSystem}}.${{system_name}}.drvPath
+  flake.outputs.packages.${{{system}}}.${{system_name}}.drvPath
 ",
         ));
     cmd
 }
 
-fn gen_eval_nixos_configuration(path: PathBuf, target: String) -> Command {
+fn gen_eval_nixos_configuration(path: PathBuf, target: String, _system: Option<String>) -> Command {
     let mut cmd = Command::new("nix");
     cmd.current_dir(path)
         .arg("eval")
@@ -47,6 +51,7 @@ in
 fn eval_one_target(
     target: String,
     target_type: DerivType,
+    system: Option<String>,
     repo_dir: PathBuf,
     r#ref: String,
     destroy_after_use: bool,
@@ -56,7 +61,7 @@ fn eval_one_target(
     let out = (match target_type {
         DerivType::Package => gen_eval_package,
         DerivType::NixosConfiguration => gen_eval_nixos_configuration,
-    })(tmp_path, target.clone())
+    })(tmp_path, target.clone(), system)
     .output()
     .context("Failed to run `nix eval`")?;
     if !out.status.success() {
@@ -95,21 +100,23 @@ impl std::error::Error for TargetDiffErr {}
 pub fn diff_target(
     target: String,
     target_type: DerivType,
+    system: Option<String>,
     repo_dir: PathBuf,
     base_ref: String,
     head_ref: String,
     destroy_after_use: bool,
-) -> Result<()> {
+) -> Result<bool> {
     let rd = repo_dir.clone();
     let dau = destroy_after_use.clone();
     let tt = target_type.clone();
     let tg = target.clone();
+    let sy = system.clone();
     let br = base_ref.clone();
     let hr = head_ref.clone();
 
-    let handle_base = thread::spawn(move || eval_one_target(tg, tt, rd, br, dau));
+    let handle_base = thread::spawn(move || eval_one_target(tg, tt, sy, rd, br, dau));
     let handle_head = thread::spawn(move || {
-        eval_one_target(target, target_type, repo_dir, hr, destroy_after_use)
+        eval_one_target(target, target_type, system, repo_dir, hr, destroy_after_use)
     });
 
     let base_join = handle_base
@@ -128,10 +135,9 @@ pub fn diff_target(
 
     if base_attrpath == head_attrpath {
         info!("There are no diffs");
+        Ok(false)
     } else {
         log_diff(&base_ref, &head_ref, base_attrpath, head_attrpath);
-        return Err(TargetDiffErr.into());
+        Ok(true)
     }
-
-    Ok(())
 }
