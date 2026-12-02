@@ -107,7 +107,12 @@ jobs:
           name: airone01
           authToken: "${{ secrets.CACHIX_AUTH_TOKEN }}"
       - name: Build Derivation
-        run: RUST_LOG=trace nix run '.#lstr' -- build '${{ matrix.type }}' '${{ matrix.target }}' -- .
+        env:
+          SYSTEM: ${{ matrix.system }}
+        run: |
+          set -Eeuo pipefail
+          RUST_LOG=trace nix run '.#lstr' -- build ${SYSTEM:+--system "$SYSTEM"} \
+            '${{ matrix.type }}' '${{ matrix.target }}' -- .
 
   no-build-failures:
     name: No Build Failures
