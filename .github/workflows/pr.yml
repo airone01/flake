@@ -27,7 +27,7 @@ jobs:
         name: Discover Targets
         run: |
           set -Eeu
-          matrix="$(nix run '.#lstr' -- diff-available-targets $BASE_SHA $HEAD_SHA -- . | jq -c '{include:([(.nixosConfigurations[]? | {type: "nixosConfigurations", target: ., os: "ubuntu-latest"}), (.packages // {} | to_entries[] | .key as $system | .value[] | {type: "packages", target: ., system: $system, os: "ubuntu-latest"})])}')"
+          matrix="$(RUST_LOG=trace nix run '.#lstr' -- diff-available-targets $BASE_SHA $HEAD_SHA -- . | jq -c '{include:([(.nixosConfigurations[]? | {type: "nixosConfigurations", target: ., os: "ubuntu-latest"}), (.packages // {} | to_entries[] | .key as $system | .value[] | {type: "packages", target: ., system: $system, os: "ubuntu-latest"})])}')"
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
 
   eval-targets:
@@ -56,12 +56,12 @@ jobs:
         run: |
           set -u
           rc=0
-          nix run '.#lstr' -- diff-target '${{ matrix.type }}' '${{ matrix.target }}' $BASE_SHA $HEAD_SHA -- . || rc=$?
+          RUST_LOG=trace nix run '.#lstr' -- diff-target '${{ matrix.type }}' '${{ matrix.target }}' $BASE_SHA $HEAD_SHA -- . || rc=$?
           case "$rc" in
             0)
               needs_rebuild=false
               ;;
-            101)
+            10)
               needs_rebuild=true
               ;;
             *)
@@ -88,7 +88,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       matrix: ${{ steps.build-matrix.outputs.matrix }}
-      has-targets: ${{ steps.build-matrix.outputs.has_targets }}
+      has_targets: ${{ steps.build-matrix.outputs.has_targets }}
     steps:
       - uses: actions/download-artifact@v8
         with:
@@ -122,7 +122,7 @@ jobs:
           name: airone01
           authToken: "${{ secrets.CACHIX_AUTH_TOKEN }}"
       - name: Build Derivation
-        run: nix run '.#lstr' -- build-target '${{ matrix.type }}' '${{ matrix.target }}' -- .
+        run: RUST_LOG=trace nix run '.#lstr' -- build-target '${{ matrix.type }}' '${{ matrix.target }}' -- .
 
   no-build-failures:
     name: No Build Failures
