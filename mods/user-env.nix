@@ -3,6 +3,7 @@
   environment = {
     systemPackages = with pkgs; [
       gh
+      openssl
       pay-respects # thefuck replacement
       zoxide
     ];
