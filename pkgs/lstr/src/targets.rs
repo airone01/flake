@@ -5,6 +5,7 @@ use log::{error, info, trace, warn};
 use serde_json::{Value, json};
 
 use crate::{
+    deriv_type::DerivType,
     diff::{log_diff, pretty_json},
     git::checkout,
 };
@@ -67,27 +68,41 @@ fn eval_available_targets(
     Ok(String::from_utf8(out.stdout.clone())?)
 }
 
-/// GitHub Actions matrix: `{"include": [{type, target, system?, os}, ...]}`.
+/// One GitHub Actions matrix entry: `{type, target, system?, os}`.
+pub fn ci_item(target_type: &DerivType, target: &str, system: Option<&str>) -> Value {
+    let mut item = json!({
+        "type": target_type.as_str(),
+        "target": target,
+        "os": "ubuntu-latest",
+    });
+    if let (DerivType::Package, Some(system)) = (target_type, system) {
+        item["system"] = json!(system);
+    }
+    item
+}
+
+/// GitHub Actions matrix: `{"include": [ci_item, ...]}`.
 fn ci_matrix(targets_json: &str) -> Result<String> {
     let targets: Value = serde_json::from_str(targets_json)?;
     let mut include = Vec::new();
 
-    for target in targets["nixosConfigurations"].as_array().into_iter().flatten() {
-        include.push(json!({
-            "type": "nixosConfigurations",
-            "target": target,
-            "os": "ubuntu-latest",
-        }));
+    for target in targets["nixosConfigurations"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+    {
+        include.push(ci_item(&DerivType::NixosConfiguration, target, None));
     }
 
     for (system, names) in targets["packages"].as_object().into_iter().flatten() {
-        for target in names.as_array().into_iter().flatten() {
-            include.push(json!({
-                "type": "packages",
-                "target": target,
-                "system": system,
-                "os": "ubuntu-latest",
-            }));
+        for target in names
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+        {
+            include.push(ci_item(&DerivType::Package, target, Some(system)));
         }
     }
 
