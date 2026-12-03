@@ -44,7 +44,7 @@
         inputs.treefmt-nix.lib.evalModule nixpkgs.legacyPackages.${system} {
           projectRootFile = "flake.nix";
           settings.global.excludes = [
-            "CHANGELOG.md"
+            "**CHANGELOG.md"
             ".release-please-manifest.json"
             "**/*.html"
           ];
@@ -66,7 +66,7 @@
         inputs.git-hooks.lib.${system}.run {
           src = ./.;
           excludes = [
-            "CHANGELOG\\.md$"
+            ".*CHANGELOG\\.md$"
             "\\.release-please-manifest\\.json$"
             ".*\\.html$"
           ];
