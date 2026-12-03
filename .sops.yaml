@@ -37,3 +37,9 @@ creation_rules:
       - age:
           - *backup
           - *cetus
+  # lstr CI webhook secret and GitHub token: Cetus only
+  - path_regex: secrets/lstr\.yaml$
+    key_groups:
+      - age:
+          - *backup
+          - *cetus

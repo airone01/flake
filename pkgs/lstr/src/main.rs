@@ -2,6 +2,7 @@ pub mod build;
 pub mod deriv_type;
 pub mod diff;
 pub mod git;
+pub mod server;
 pub mod target;
 pub mod targets;
 
@@ -95,6 +96,34 @@ enum Commands {
         system: Option<OsString>,
         #[arg(last = true, help = "Repo path")]
         path: Option<OsString>,
+    },
+    #[command(
+        arg_required_else_help = true,
+        about = "Runs a CI server for GitHub webhooks",
+        after_help = "Builds changed targets of PRs and pushes, and reports commit statuses."
+    )]
+    Serve {
+        #[arg(long, help = "GitHub repository, as owner/name")]
+        repo: String,
+        #[arg(long, help = "Clone URL [default: https://github.com/<repo>.git]")]
+        url: Option<String>,
+        #[arg(long, default_value = "main", help = "Branch whose pushes are built")]
+        branch: String,
+        #[arg(long, default_value = "127.0.0.1:8433", help = "Address to listen on")]
+        listen: String,
+        #[arg(long, help = "Directory for the mirror, job state and logs")]
+        state_dir: PathBuf,
+        #[arg(long, help = "File containing the webhook secret")]
+        webhook_secret_file: PathBuf,
+        #[arg(
+            long,
+            help = "File containing a GitHub token with commit statuses write access. Without it, statuses are only logged"
+        )]
+        token_file: Option<PathBuf>,
+        #[arg(long, default_value_t = 1, help = "Jobs to run in parallel")]
+        jobs: usize,
+        #[arg(long, help = "Public base URL, used to link build logs")]
+        public_url: Option<String>,
     },
 }
 
@@ -212,6 +241,30 @@ fn run(args: Cli) -> Result<()> {
             &utf8(target, "Target")?,
             &deriv_type(&target_type)?,
             &PathBuf::from(path.unwrap_or_default()),
+            None,
         ),
+        Commands::Serve {
+            repo,
+            url,
+            branch,
+            listen,
+            state_dir,
+            webhook_secret_file,
+            token_file,
+            jobs,
+            public_url,
+        } => server::serve(server::Config {
+            url: url.unwrap_or_else(|| format!("https://github.com/{repo}.git")),
+            repo,
+            branch,
+            listen,
+            state_dir,
+            secret: server::read_secret(&webhook_secret_file)?.into_bytes(),
+            token: token_file
+                .map(|f| server::read_secret(&f))
+                .transpose()?,
+            jobs,
+            public_url,
+        }),
     }
 }
