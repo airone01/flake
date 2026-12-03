@@ -3,7 +3,7 @@
   cv = final.callPackage ../pkgs/cv/package.nix {};
   grout = final.callPackage ../pkgs/mek-fonts/grout.nix {};
   initomatic = final.callPackage ../pkgs/initomatic/package.nix {};
-  lstr = final.callPackage ../pkgs/lstr/package.nix {};
+  lstr = final.callPackage ../pkgs/lstr/package.nix {nix = prev.lix;};
   mcheads = final.callPackage ../pkgs/mcheads/package.nix {};
   mek-sans = final.callPackage ../pkgs/mek-fonts/mek-sans.nix {};
   monomek = final.callPackage ../pkgs/mek-fonts/monomek.nix {};

@@ -1,6 +1,7 @@
 {
   lib,
   libgit2,
+  nix,
   pkg-config,
   rustPlatform,
 }:
@@ -12,7 +13,7 @@ rustPlatform.buildRustPackage {
 
   cargoHash = "sha256-8rLhPX50hXBQ00+80Hmy1XEMZ7/8him6pUSruGLtUCs=";
 
-  nativeBuildInputs = [pkg-config];
+  nativeBuildInputs = [pkg-config nix];
 
   buildInputs = [libgit2];
 
