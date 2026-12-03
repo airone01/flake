@@ -12,7 +12,7 @@
     ../../mods/hardware/dualsense.nix
     ../../mods/sys/vpn.nix
     ../../mods/sys/virt.nix
-    ../../mods/sys/remote-builders.nix
+    (import ../../mods/sys/remote-builders.nix {})
   ];
 
   networking.hosts = {"127.0.0.1" = ["moggo" "moggolist.fr" "localhost"];};

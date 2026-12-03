@@ -9,9 +9,14 @@ clap = { version = "4.6.7", features = ["derive"] }
 colog = "1.4.0"
 console = "0.16.6"
 git2 = "0.21.0"
+hex = "0.4.3"
+hmac = "0.13.0"
 log = "0.4.35"
-serde = "1.0.229"
+serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
+sha2 = "0.11.3"
 similar = { version = "3.2.1", features = ["inline"] }
 strum = { version = "0.28.0", features = ["derive"] }
 tempdir = "0.3.7"
+tiny_http = "0.12.0"
+ureq = { version = "3.5.2", features = ["json"] }

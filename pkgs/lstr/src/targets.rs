@@ -80,6 +80,56 @@ fn runner_for(system: Option<&str>) -> &'static str {
     }
 }
 
+/// A buildable flake output, as listed on a ref.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Target {
+    pub target_type: DerivType,
+    pub name: String,
+    pub system: Option<String>,
+}
+
+impl Target {
+    /// Stable identifier, used for status contexts and log file names.
+    pub fn id(&self) -> String {
+        format!("{}/{}", self.target_type.as_str(), self.name)
+    }
+}
+
+/// Parses the output of `gen_eval_targets`.
+fn parse_targets(targets_json: &str) -> Result<Vec<Target>> {
+    let targets: Value = serde_json::from_str(targets_json)?;
+    let mut out = Vec::new();
+
+    for (name, system) in targets["nixosConfigurations"]
+        .as_object()
+        .into_iter()
+        .flatten()
+    {
+        out.push(Target {
+            target_type: DerivType::NixosConfiguration,
+            name: name.clone(),
+            system: system.as_str().map(String::from),
+        });
+    }
+
+    for (system, names) in targets["packages"].as_object().into_iter().flatten() {
+        for name in names
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+        {
+            out.push(Target {
+                target_type: DerivType::Package,
+                name: name.to_string(),
+                system: Some(system.clone()),
+            });
+        }
+    }
+
+    Ok(out)
+}
+
 /// One GitHub Actions matrix entry: `{type, target, system?, os}`.
 pub fn ci_item(target_type: &DerivType, target: &str, system: Option<&str>) -> Value {
     let mut item = json!({
@@ -95,42 +145,21 @@ pub fn ci_item(target_type: &DerivType, target: &str, system: Option<&str>) -> V
 
 /// GitHub Actions matrix: `{"include": [ci_item, ...]}`.
 fn ci_matrix(targets_json: &str) -> Result<String> {
-    let targets: Value = serde_json::from_str(targets_json)?;
-    let mut include = Vec::new();
-
-    for (target, system) in targets["nixosConfigurations"]
-        .as_object()
-        .into_iter()
-        .flatten()
-    {
-        include.push(ci_item(
-            &DerivType::NixosConfiguration,
-            target,
-            system.as_str(),
-        ));
-    }
-
-    for (system, names) in targets["packages"].as_object().into_iter().flatten() {
-        for target in names
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(Value::as_str)
-        {
-            include.push(ci_item(&DerivType::Package, target, Some(system)));
-        }
-    }
-
+    let include: Vec<Value> = parse_targets(targets_json)?
+        .iter()
+        .map(|t| ci_item(&t.target_type, &t.name, t.system.as_deref()))
+        .collect();
     Ok(json!({ "include": include }).to_string())
 }
 
-pub fn diff_available_targets(
+/// Evaluates the available targets on both refs in parallel.
+/// Returns the raw JSON of (base, head).
+fn eval_both(
     repo_dir: &Path,
     base_ref: &str,
     head_ref: &str,
     destroy_after_use: bool,
-    ci: bool,
-) -> Result<()> {
+) -> Result<(String, String)> {
     let base_oid = resolve(repo_dir, base_ref)?;
     let head_oid = resolve(repo_dir, head_ref)?;
 
@@ -149,6 +178,26 @@ pub fn diff_available_targets(
     let head_json = head_json
         .map_err(|_| anyhow!("Head evaluation thread panicked"))?
         .context("Failed to list targets on head ref")?;
+    Ok((base_json, head_json))
+}
+
+/// Lists the targets available on `head_ref`. Only head matters for what
+/// to build, so base isn't evaluated.
+pub fn list_targets(repo_dir: &Path, head_ref: &str, destroy_after_use: bool) -> Result<Vec<Target>> {
+    let head_oid = resolve(repo_dir, head_ref)?;
+    let json = eval_available_targets(repo_dir, head_ref, head_oid, destroy_after_use)
+        .context("Failed to list targets on head ref")?;
+    parse_targets(&json)
+}
+
+pub fn diff_available_targets(
+    repo_dir: &Path,
+    base_ref: &str,
+    head_ref: &str,
+    destroy_after_use: bool,
+    ci: bool,
+) -> Result<()> {
+    let (base_json, head_json) = eval_both(repo_dir, base_ref, head_ref, destroy_after_use)?;
 
     if ci {
         println!("{}", ci_matrix(&head_json)?);
