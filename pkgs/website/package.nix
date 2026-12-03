@@ -20,6 +20,13 @@ stdenvNoCC.mkDerivation {
     patches = (prev.patches or []) ++ [./0002-fix-index.html-main-blog-page.patch];
   });
 
+  # This needs to be run *before* the buildPhase, as Zola needs these files to build
+  preBuild = ''
+    dest="$PWD/themes/zola.386"
+    (cd "$zolaTheme" && find . -type f -exec install -Dm644 {} "$dest/{}" \;)
+    install -Dm644 ${ai-robots-txt}/robots.txt templates/ai.robots.txt
+  '';
+
   buildPhase = ''
     runHook preBuild
 
@@ -27,16 +34,6 @@ stdenvNoCC.mkDerivation {
       zola build -o $out
 
     runHook postBuild
-  '';
-
-  installPhase = ''
-    runHook preInstall
-
-    find "$zolaTheme" -type f -exec \
-      install -Dvm 666 "{}" "themes/zola.386" \;
-    install -Dvm 644 ${ai-robots-txt}/robots.txt templates/ai.robots.txt
-
-    runHook postInstall
   '';
 
   meta = with lib; {
