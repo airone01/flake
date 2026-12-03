@@ -106,22 +106,26 @@
       pkgs = nixpkgs.legacyPackages.${system};
       overlayedPkgs = pkgs.extend (import ./overlays {inherit inputs;});
     in {
-      default = pkgs.mkShell {
-        buildInputs = with pkgs; [
-          nh
-          nix-output-monitor
-          deploy-rs
-          just
-          nix-diff
-        ];
-        shellHook = gitHooks.${system}.shellHook;
-      };
+      default = let
+        justAliases = pkgs.lib.mapAttrsToList (name: recipe:
+          pkgs.writeShellApplication {
+            inherit name;
+            runtimeInputs = [pkgs.just];
+            text = ''exec just ${recipe} "$@"'';
+          }) {
+          jtb = "boot";
+          jtc = "check";
+          jts = "switch";
+        };
+      in
+        pkgs.mkShell {
+          packages = with pkgs;
+            [deploy-rs just lstr nh nix-diff nix-output-monitor]
+            ++ justAliases;
+          shellHook = gitHooks.${system}.shellHook;
+        };
 
-      commitlint = pkgs.mkShell {
-        buildInputs = with pkgs; [
-          commitlint
-        ];
-      };
+      commitlint = pkgs.mkShell {packages = [pkgs.commitlint];};
 
       zola = (import ./pkgs/website2/devShell.nix) {pkgs = overlayedPkgs;};
     });
