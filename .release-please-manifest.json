@@ -1,5 +1,4 @@
 {
-  "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/manifest.json",
   ".": "14.2.0",
   "hosts/cassiopeia": "0.0.0",
   "hosts/cetus": "0.0.0",
