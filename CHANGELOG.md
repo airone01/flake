@@ -1,5 +1,17 @@
 # Changelog
 
+## [14.4.0](https://github.com/airone01/flake/compare/flake-v14.3.0...flake-v14.4.0) (2026-12-03)
+
+
+### Features
+
+* **flake:** remote builders ([577abd5](https://github.com/airone01/flake/commit/577abd594702c763d4e6c228f8b89e8f3ddf8069))
+
+
+### Bug Fixes
+
+* **noctalia:** keybinds update for noctalia v5 ([2a38b48](https://github.com/airone01/flake/commit/2a38b489944ead08e782503fd061f2888c7aabc8))
+
 ## [14.3.0](https://github.com/airone01/flake/compare/flake-v14.2.0...flake-v14.3.0) (2026-12-03)
 
 
