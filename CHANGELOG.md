@@ -1,5 +1,29 @@
 # Changelog
 
+## [14.3.0](https://github.com/airone01/flake/compare/flake-v14.2.0...flake-v14.3.0) (2026-12-03)
+
+
+### Features
+
+* **flake:** add claude-code ([41de18d](https://github.com/airone01/flake/commit/41de18db2558f66cb85b4396390aa4ca07098a09))
+* **flake:** add some release-please projects ([dcf4994](https://github.com/airone01/flake/commit/dcf49945c11242e25a816c1c77c107221a8ccd20))
+* **flake:** deploy-rs config ([664d77c](https://github.com/airone01/flake/commit/664d77c351169e4af780ae01db7f03bf0cf1808c))
+* **lstr:** CI output mode for target diff ([65925ec](https://github.com/airone01/flake/commit/65925ecb5c1a2675f40a8feb949f39de19a4908e))
+* **lstr:** clearer exit codes, CI output mode ([feda5f3](https://github.com/airone01/flake/commit/feda5f309d7dd436761e1834594377e100b6eeac))
+
+
+### Bug Fixes
+
+* add openssl system package dep ([5ad1689](https://github.com/airone01/flake/commit/5ad1689c164576d15ca6e323e7c67c7afa2bc636))
+* **flake:** bump lock ([56880d6](https://github.com/airone01/flake/commit/56880d65f4384000eb33ab27037bf3635bb43150))
+* **flake:** cleaner default shell ([5f69655](https://github.com/airone01/flake/commit/5f696556e23f1ca00ad8bdb80d257e6d4649e37d))
+* **flake:** enforce commitlint ([c54cc36](https://github.com/airone01/flake/commit/c54cc360d93c9de3837379993ed76721e1848cbb))
+* **flake:** remove lutris ([b835e6a](https://github.com/airone01/flake/commit/b835e6a5882b5a1f62a4882df83b01abe62bd805))
+* **flake:** wg hercules valid ip ([d9480ac](https://github.com/airone01/flake/commit/d9480ac30ce23865580ea1901b3815af17a7d25e))
+* **lstr:** multi-arch nixos configs build support ([b1557a5](https://github.com/airone01/flake/commit/b1557a57ef8aa1e810f4b50f0edcb5f130ae4577))
+* **lstr:** nix/lix in buildinputs ([861b305](https://github.com/airone01/flake/commit/861b305e303935e571c09acf2dbd66b0f5eb49b4))
+* remove obsidian ([cec8802](https://github.com/airone01/flake/commit/cec8802cc819d76589cc703690e241ea75367027))
+
 ## [14.2.0](https://github.com/airone01/flake/compare/flake-v14.1.0...flake-v14.2.0) (2026-12-02)
 
 

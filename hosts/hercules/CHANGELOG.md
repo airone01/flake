@@ -1,0 +1,27 @@
+# Changelog
+
+## 1.0.0 (2026-12-03)
+
+
+### ⚠ BREAKING CHANGES
+
+* Remove module definitions and automatic imports in favor of static imports and vanilla Nix code.
+* **flake:** dendritic pattern ([#290](https://github.com/airone01/flake/issues/290))
+* **flake:** drop astrological naming convention arrange modules as nix options instead of conditional imports
+
+### Features
+
+* **cetus:** server ([#181](https://github.com/airone01/flake/issues/181)) ([da088ef](https://github.com/airone01/flake/commit/da088efd1095e0574f2bc7b54bd46e52fc152095))
+* **flake:** add some release-please projects ([dcf4994](https://github.com/airone01/flake/commit/dcf49945c11242e25a816c1c77c107221a8ccd20))
+
+
+### Bug Fixes
+
+* zola website is back ([#241](https://github.com/airone01/flake/issues/241)) ([c9d853f](https://github.com/airone01/flake/commit/c9d853fc498824fa72982d6bd7910188c5d9fe57))
+
+
+### Code Refactoring
+
+* **flake:** dendritic pattern ([#290](https://github.com/airone01/flake/issues/290)) ([772d8e5](https://github.com/airone01/flake/commit/772d8e58f5a1643d62c2e821cb42196bb4cab955))
+* **flake:** flake parts for real ([#159](https://github.com/airone01/flake/issues/159)) ([d0df9fd](https://github.com/airone01/flake/commit/d0df9fd6fc7aac8e4df3dcc2242ed3e28b32803a))
+* remove module system ([d8a0575](https://github.com/airone01/flake/commit/d8a057535dfbb2a5b31d950511b812cd44499b08))
