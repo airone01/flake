@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.0](https://github.com/airone01/flake/compare/cassiopeia-v1.0.0...cassiopeia-v1.1.0) (2026-12-03)
+
+
+### Features
+
+* **flake:** remote builders ([577abd5](https://github.com/airone01/flake/commit/577abd594702c763d4e6c228f8b89e8f3ddf8069))
+
 ## 1.0.0 (2026-12-03)
 
 

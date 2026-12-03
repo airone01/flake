@@ -1,5 +1,12 @@
 # Changelog
 
+## [5.0.1](https://github.com/airone01/flake/compare/noctalia-v5.0.0...noctalia-v5.0.1) (2026-12-03)
+
+
+### Bug Fixes
+
+* **noctalia:** keybinds update for noctalia v5 ([2a38b48](https://github.com/airone01/flake/commit/2a38b489944ead08e782503fd061f2888c7aabc8))
+
 ## [5.0.0](https://github.com/airone01/flake/compare/noctalia-v4.0.0...noctalia-v5.0.0) (2026-12-03)
 
 
