@@ -1,13 +1,14 @@
 use std::{path::Path, process::Command, thread};
 
 use anyhow::{Context as _, Result, anyhow, bail};
+use git2::Oid;
 use log::{error, info, trace, warn};
 use serde_json::{Value, json};
 
 use crate::{
     deriv_type::DerivType,
     diff::{log_diff, pretty_json},
-    git::checkout,
+    git::{checkout, resolve},
 };
 
 fn gen_eval_targets(path: &Path) -> Command {
@@ -40,8 +41,13 @@ in {
     cmd
 }
 
-fn eval_available_targets(repo_dir: &Path, r#ref: &str, destroy_after_use: bool) -> Result<String> {
-    let (tmp_path, tmpdir) = checkout(repo_dir, r#ref)?;
+fn eval_available_targets(
+    repo_dir: &Path,
+    r#ref: &str,
+    oid: Oid,
+    destroy_after_use: bool,
+) -> Result<String> {
+    let (tmp_path, tmpdir) = checkout(repo_dir, oid)?;
 
     let out = gen_eval_targets(&tmp_path)
         .output()
@@ -125,11 +131,15 @@ pub fn diff_available_targets(
     destroy_after_use: bool,
     ci: bool,
 ) -> Result<()> {
-    let eval = |r#ref: &str| eval_available_targets(repo_dir, r#ref, destroy_after_use);
+    let base_oid = resolve(repo_dir, base_ref)?;
+    let head_oid = resolve(repo_dir, head_ref)?;
+
+    let eval =
+        |r#ref: &str, oid: Oid| eval_available_targets(repo_dir, r#ref, oid, destroy_after_use);
 
     let (base_json, head_json) = thread::scope(|s| {
-        let base = s.spawn(|| eval(base_ref));
-        let head = s.spawn(|| eval(head_ref));
+        let base = s.spawn(|| eval(base_ref, base_oid));
+        let head = s.spawn(|| eval(head_ref, head_oid));
         (base.join(), head.join())
     });
 
