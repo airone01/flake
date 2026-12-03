@@ -28,7 +28,7 @@ in {
         {
           publicKey = herculesPublicKey;
           allowedIPs = ["${herculesIp}/32"];
-          endpoint = "${herculesIp}:${toString wgPort}";
+          endpoint = "air1.one:${toString wgPort}";
           persistentKeepalive = 25; # keep NAT mapping alive
         }
       ];
