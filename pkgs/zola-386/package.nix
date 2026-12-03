@@ -10,8 +10,8 @@ pkgs.stdenv.mkDerivation {
   src = pkgs.fetchFromGitHub {
     owner = "lopes";
     repo = "zola.386";
-    rev = "d9c9726435d1347341f2171f9aa751291f1db93d";
-    hash = "sha256-pmlgG7cS7daJek8U+Epb1Flo4mOESyudiAQDv9YyHRQ=";
+    rev = "0efe65d96736e14566af445918c2602a6ec07c05";
+    hash = "sha256-58P29NsNX/Zy5H60iOB7Cj6jTYQ/jZ/yheLckPUzvTI=";
   };
 
   patches = [
