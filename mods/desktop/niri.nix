@@ -1,12 +1,10 @@
 # feature: niri desktop environment
 {
-  pkgs,
   lib,
-  inputs,
+  mainUser,
+  pkgs,
   ...
 }: {
-  imports = [inputs.clipboard-sync.nixosModules.default];
-
   environment.sessionVariables = {
     NIXOS_OZONE_WL = "1";
     MOZ_ENABLE_WAYLAND = "1";
@@ -21,9 +19,10 @@
   };
 
   services = {
-    clipboard-sync.enable = true;
     upower.enable = true;
     power-profiles-daemon.enable = true;
+
+    udev.packages = [pkgs.brightnessctl];
   };
 
   xdg.portal = {
@@ -50,12 +49,12 @@
     brightnessctl
     playerctl
     pamixer
-    grimblast
     wl-clipboard
-    cliphist
     rofi
     thunar
     yazi
     firefox
   ];
+
+  users.users.${mainUser}.extraGroups = ["video"];
 }

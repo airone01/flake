@@ -49,7 +49,7 @@ in
       wrapProgram $out/bin/noctalia \
         --run '
           # If user has no config of their own, fallback
-          if [ -z "$NOCTALIA_CONFIG_HOME" ] && [ ! -d "''${XDG_CONFIG_HOME:-$HOME/.config}/noctalia"]; then
+          if [ -z "$NOCTALIA_CONFIG_HOME" ] && [ ! -d "''${XDG_CONFIG_HOME:-$HOME/.config}/noctalia" ]; then
             export NOCTALIA_CONFIG_HOME="${defaultConfigDir}"
           fi
         ' \
