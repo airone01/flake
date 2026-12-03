@@ -29,6 +29,14 @@
     "pkgs/noctalia": {
       "release-type": "simple",
       "package-name": "noctalia"
+    },
+    "pkgs/nvim": {
+      "release-type": "simple",
+      "package-name": "nvim"
+    },
+    "pkgs/website": {
+      "release-type": "simple",
+      "package-name": "website"
     }
   }
 }

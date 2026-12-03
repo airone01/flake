@@ -5,5 +5,7 @@
   "hosts/hercules": "0.0.0",
   "hosts/lyra": "0.0.0",
   "pkgs/lstr": "0.3.0",
-  "pkgs/noctalia": "4.0.0"
+  "pkgs/noctalia": "4.0.0",
+  "pkgs/nvim": "4.0.0",
+  "pkgs/website": "1.0.0"
 }
