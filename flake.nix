@@ -131,5 +131,44 @@
     });
 
     nixosConfigurations = import ./hosts {inherit nixpkgs inputs;};
+
+    deploy.nodes = let
+      # deploy-rs's lib on top of nixpkgs' deploy-rs binary, which is cached
+      # (the input's own package would have to be compiled)
+      deployLib = system:
+        (import nixpkgs {
+          inherit system;
+          overlays = [
+            inputs.deploy-rs.overlays.default
+            (_: super: {
+              deploy-rs = {
+                inherit (nixpkgs.legacyPackages.${system}) deploy-rs;
+                inherit (super.deploy-rs) lib;
+              };
+            })
+          ];
+        }).deploy-rs.lib;
+
+      mkNode = name: {
+        hostname,
+        remoteBuild ? false,
+      }: let
+        cfg = self.nixosConfigurations.${name};
+      in {
+        inherit hostname remoteBuild;
+        # sudo is disabled on all hosts, root login is key-only
+        sshUser = "root";
+        user = "root";
+        profiles.system.path = (deployLib cfg.pkgs.stdenv.hostPlatform.system).activate.nixos cfg;
+      };
+    in
+      builtins.mapAttrs mkNode {
+        cetus.hostname = "cetus.gotdns.ch";
+        hercules = {
+          hostname = "air1.one";
+          # aarch64: build natively on the host
+          remoteBuild = true;
+        };
+      };
   };
 }

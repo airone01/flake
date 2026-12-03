@@ -85,7 +85,7 @@ nix-diff host=hostname base="" target="":
 
 # Deploy all servers NixOS closures
 deploy-all *args="":
-    deploy cetus hercules {{args}}
+    deploy . {{args}}
 
 # Deploy NixOS closure to host
 deploy node *args="":
