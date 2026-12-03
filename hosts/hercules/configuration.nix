@@ -2,6 +2,7 @@
   imports = [
     ../../mods/user-env.nix
     ../../mods/srv/ssh.nix
+    ../../mods/srv/builder.nix
     ../../mods/srv/hercules-ci.nix
     ../../mods/srv/traefik.nix
     (import ../../mods/srv/anubis.nix {enableTraefik = true;})

@@ -3,6 +3,7 @@
     ../../mods/user-env.nix
     ../../mods/sys/virt.nix
     ../../mods/srv/ssh.nix
+    ../../mods/srv/builder.nix
     (import ../../mods/srv/anubis.nix {})
     ../../mods/srv/hercules-ci.nix
     (import ../../mods/srv/gitea.nix {enableAnubis = true;})
