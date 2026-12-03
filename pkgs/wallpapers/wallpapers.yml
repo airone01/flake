@@ -143,3 +143,175 @@ artists:
         colors: Black Dark Blue Red White
         url: https://w.wallhaven.cc/full/po/wallhaven-pom9wp.jpg
         sha256: sha256-b7BxEF41J+T+UFJkRlyDWXdD6ILx/LxnFR8Ri3YX86A=
+
+  - name: Gracile
+    page: https://www.gracile.jp/about
+    wallpapers:
+      - objects: Sky Clouds Sunset
+        colors: Blue Pink Purple
+        url: https://w.wallhaven.cc/full/7j/wallhaven-7jmq8v.jpg
+        sha256: sha256-Ncm5rPFYwCc79pTAtEd/Ap8J8mudimkvQyVv1z7THYE=
+
+  - name: Theodor Kittlesen
+    page: https://en.wikipedia.org/wiki/Theodor_Kittelsen
+    wallpapers:
+      - objects: Soria Moria Classic Mist Fog Clouds
+        colors: White Orange
+        url: https://w.wallhaven.cc/full/k8/wallhaven-k8r6jq.jpg
+        sha256: sha256-TXzQrNgdy0FIWgVotAu+3TJlMQ9BgzcE1oh3U2FWjnQ=
+
+  - name: George Henry Durrie
+    page: https://en.wikipedia.org/wiki/George_Henry_Durrie
+    wallpapers:
+      - objects: Winter Classic Clouds Snow Cattle
+        colors: White Orange
+        url: https://w.wallhaven.cc/full/6l/wallhaven-6l77z7.jpg
+        sha256: sha256-jczfWgy+Uvshj2RIe1XonChONt1C2TdrzUlpxC0pfqM=
+
+  - name: Thomas Roisland
+    page: https://www.thomasroisland.com/
+    wallpapers:
+      - objects: Couple Nature Sky Clouds House Mountain Hike
+        colors: Green Orange Light Blue White
+        url: https://w.wallhaven.cc/full/je/wallhaven-jerw1y.jpg
+        sha256: sha256-y9AWCF+U1NByOQczFhJN7QC8+93goLSUXneVD66nFUc=
+      - objects: Desert Man Clouds Hill Pole Dust
+        colors: White Light Blue Orange
+        url: https://w.wallhaven.cc/full/vp/wallhaven-vp3zop.jpg
+        sha256: sha256-lfFR88JVKCuauTKAo7vo4+B2W3p0HHNSiMDUBKBOVrI=
+
+  - name: rmcprod
+    page: https://wallhaven.cc/user/rmcprod
+    wallpapers:
+      - objects: Planet Space Stars ASCII
+        colors: Black White
+        url: https://w.wallhaven.cc/full/ml/wallhaven-mlr3x1.png
+        sha256: sha256-sLLj/eBhho00cLs4GnT66PtzBVN5KEjzsFPzLmYoxes=
+
+  - name: Léa Pinto
+    page: https://www.artstation.com/l-pinto
+    wallpapers:
+      - objects: Goat Hotel
+        colors: Brown Blue White
+        url: https://w.wallhaven.cc/full/rq/wallhaven-rqwozq.jpg
+        sha256: sha256-/W94brcbJ0VH2VOt6DvjFXriWTZ3r73Bw662ogG7uKg=
+      - objects: Goat Metro Moss City
+        colors: Green Yellow Red
+        url: https://w.wallhaven.cc/full/d8/wallhaven-d82eq3.jpg
+        sha256: sha256-LovpCtSHPmR2VEHN0zVGAUi1ALCa2JfsyalQr0pTYhA=
+      - objects: Goat Room Computer
+        colors: Blue Yellow
+        url: https://w.wallhaven.cc/full/ml/wallhaven-mlr2gm.jpg
+        sha256: sha256-dzZgKtchjIROPLAsUhP22eCrLrKRck+KjuaYv1ki6hw=
+      - objects: Goat City Train
+        colors: Yellow Orange Green Red Purple
+        url: https://w.wallhaven.cc/full/e8/wallhaven-e8rw6l.jpg
+        sha256: sha256-U+iOBj42+oKQtd2vlajNYEZl6oRAIwfkjKruDpfV1QQ=
+      - objects: Goat City Night Stars Stairs
+        colors: Orange Blue Yellow Red
+        url: https://w.wallhaven.cc/full/9o/wallhaven-9oe8yd.jpg
+        sha256: sha256-PF/Fy+F683k58MkqRojWrwK9BGHz0YIFJIuDEPISJ04=
+
+  - name: Ninn Salaün
+    page: https://www.ninnsalaun.com/about
+    wallpapers:
+      - objects: Clouds
+        colors: Orange Blue Purple
+        url: https://w.wallhaven.cc/full/je/wallhaven-jervjq.jpg
+        sha256: sha256-rOEbDAZCIy7c01Xy9sK26c+4KeJDLVUHeOPs5NDTg+A=
+
+  - name: Andreas Rocha
+    page: https://www.andreasrocha.com/
+    wallpapers:
+      - objects: Castle Forest
+        colors: Orange Blue Green
+        url: https://w.wallhaven.cc/full/gw/wallhaven-gwv233.jpg
+        sha256: sha256-zJ3vOc20zZpNBAfNB0SASViSCVe9cab43gHiBKhvUNg=
+
+  - name: Martin Johnson Heade
+    page: https://en.wikipedia.org/wiki/Martin_Johnson_Heade
+    wallpapers:
+      - objects: Classic Beach Rocks Boats Sea
+        colors: Brown Dark Blue White
+        url: https://w.wallhaven.cc/full/21/wallhaven-21jo1m.png
+        sha256: sha256-cOEsVz3z7WX2Y+oPdIE77tk7p388x85Qo9ZXd12x3/8=
+
+  - name: Li Moly
+    page: https://www.artstation.com/moly
+    wallpapers:
+      - objects: Megastructure City Europe Bridge Sky Sunset River Clouds
+        colors: Orange Yellow Blue White Red
+        url: https://w.wallhaven.cc/full/je/wallhaven-jeryoq.jpg
+        sha256: sha256-Dtv5Al3NLJZkBBBcnK/vj5BHlPqKZuYJimV9XTx8JZw=
+
+  - name: Caspar David Friedrich
+    page: https://en.wikipedia.org/wiki/Caspar_David_Friedrich
+    wallpapers:
+      - objects: Classic Castle Trees Rock Cross Man Winter Snow
+        colors: White Brown Dar Green
+        url: https://w.wallhaven.cc/full/po/wallhaven-po5m5p.jpg
+        sha256: sha256-/A470anfZ1QxwqB38sv3uTV9edAhjoAeYrtCqaHl9bM=
+
+  - name: huvhbanana
+    page: https://donmai.moe/artists/126285.html
+    wallpapers:
+      - objects: Clouds Birds Trees Sky Sunset Moon
+        colors: Orange Yellow Pink White Blue
+        url: https://w.wallhaven.cc/full/xe/wallhaven-xewkql.jpg
+        sha256: sha256-j4fYIYoPcJpu3BAtfhugeI1/NqaNEePScwF5sUizM2I=
+
+  - name: Robert S. Duncanson
+    page: https://en.wikipedia.org/wiki/Robert_S._Duncanson
+    wallpapers:
+      - objects: Classic Beach Lake Boat Mariage Mountain Palm
+        colors: Brown Green Orange White
+        url: https://w.wallhaven.cc/full/3q/wallhaven-3qgg83.jpg
+        sha256: sha256-8Lebctp+A3ur8pgR+Pg16ayw1okBrpDwqVlS5bwhwoA=
+
+  - name: Claude-Joseph Vernet
+    page: https://en.wikipedia.org/wiki/Claude-Joseph_Vernet
+    wallpapers:
+      - objects: Beach Boat Night Moon Tree Campfire Rocks Sky Clouds
+        colors: Brown Blue White Orange
+        url: https://w.wallhaven.cc/full/rq/wallhaven-rqwwx7.jpg
+        sha256: sha256-Kd7+H0QoscbeHAX0pB3a5IC+gIWOf4qDSNV4DzZYEaQ=
+
+  - name: Dy.JPEG
+    page: https://dyjpeg.carrd.co/
+    wallpapers:
+      - objects: Frieren Grass Puddle Clouds Grass
+        colors: Pink Orange Blue
+        url: https://w.wallhaven.cc/full/xe/wallhaven-xewyzz.jpg
+        sha256: sha256-izAr8g6bkKKOYJ/8YmEHy5ivr0QMbTBoZrLvbrE9eH4=
+
+  - name: abs3nce
+    page: https://wallhaven.cc/user/abs3nce
+    wallpapers:
+      - objects: Simple Wave
+        colors: Black White
+        url: https://w.wallhaven.cc/full/xe/wallhaven-xew293.png
+        sha256: sha256-RwvPy7dXTmXQrvUCcVjcyOJI3efNUcysJn3TFkc/7fQ=
+
+  - name: Charles Warren Eaton
+    page: https://en.wikipedia.org/wiki/Charles_Warren_Eaton
+    wallpapers:
+      - objects: Classic Winter Forest Snow Trees
+        colors: White Gray Orange
+        url: https://w.wallhaven.cc/full/po/wallhaven-po5pw9.jpg
+        sha256: sha256-vADXxQQNXZd/Pr4+UWyn7IHxN+mbyUnszAxVCX+TMvY=
+
+  - name: Anton Melbye
+    page: https://en.wikipedia.org/wiki/Anton_Melbye
+    wallpapers:
+      - objects: Ocean Boat Sky Clouds Waves
+        colors: Gray Blue Brown Orange
+        url: https://w.wallhaven.cc/full/je/wallhaven-jerjv5.jpg
+        sha256: sha256-eUreO/EMvGhJlLdHEYJ5/iV8VccOO79lJ+kNc6JLfGE=
+
+  - name: Bernardo Bellotto
+    page: https://en.wikipedia.org/wiki/Bernardo_Bellotto
+    wallpapers:
+      - objects: Village Cattle River Sky Hill Castle Church Shadows Trees
+        colors: Green Dark Blue Brown Orange
+        url: https://w.wallhaven.cc/full/3q/wallhaven-3qrdr6.jpg
+        sha256: sha256-sDmF+oM7eMsT+3W9fgdGbN0hAi7IeIAl/IhlAYo1CK8=
