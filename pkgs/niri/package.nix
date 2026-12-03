@@ -80,7 +80,9 @@
         Mod+E { spawn "thunar"; }
         Mod+R { spawn "kitty" "-e" "yazi"; }
         Mod+Shift+B { spawn "firefox"; }
-        Print { spawn "grimblast" "copy" "area"; }
+        Print { screenshot; }
+        Shift+Print { screenshot-screen; }
+        Alt+Print { screenshot-window; }
 
         Mod+F { maximize-column; }
         Mod+Shift+F { fullscreen-window; }
@@ -114,7 +116,7 @@
         XF86AudioNext { spawn "playerctl" "next"; }
         XF86AudioPrev { spawn "playerctl" "previous"; }
 
-        ${lib.optionalString (noctaliaBin != null) ''Mod+L { spawn-sh "${noctaliaBin} msg lock-screen"; }''}
+        ${lib.optionalString (noctaliaBin != null) ''Mod+L { spawn "${noctaliaBin}" "msg" "session" "lock"; }''}
 
         ${
       if lib.hasInfix "fr" keyboardLayout
