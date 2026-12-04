@@ -1,6 +1,7 @@
 pub mod build;
 pub mod deriv_type;
 pub mod diff;
+pub mod drvs;
 pub mod git;
 pub mod server;
 pub mod target;

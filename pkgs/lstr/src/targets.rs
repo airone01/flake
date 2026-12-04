@@ -90,8 +90,14 @@ pub struct Target {
 
 impl Target {
     /// Stable identifier, used for status contexts and log file names.
+    /// Packages exist once per system, so the system is part of their id.
     pub fn id(&self) -> String {
-        format!("{}/{}", self.target_type.as_str(), self.name)
+        match (&self.target_type, &self.system) {
+            (DerivType::Package, Some(system)) => {
+                format!("{}/{system}/{}", self.target_type.as_str(), self.name)
+            }
+            _ => format!("{}/{}", self.target_type.as_str(), self.name),
+        }
     }
 }
 
@@ -179,15 +185,6 @@ fn eval_both(
         .map_err(|_| anyhow!("Head evaluation thread panicked"))?
         .context("Failed to list targets on head ref")?;
     Ok((base_json, head_json))
-}
-
-/// Lists the targets available on `head_ref`. Only head matters for what
-/// to build, so base isn't evaluated.
-pub fn list_targets(repo_dir: &Path, head_ref: &str, destroy_after_use: bool) -> Result<Vec<Target>> {
-    let head_oid = resolve(repo_dir, head_ref)?;
-    let json = eval_available_targets(repo_dir, head_ref, head_oid, destroy_after_use)
-        .context("Failed to list targets on head ref")?;
-    parse_targets(&json)
 }
 
 pub fn diff_available_targets(
