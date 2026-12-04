@@ -37,6 +37,13 @@
     IdentitiesOnly yes
   '';
 
+  # ssh refuses to connect when the ControlPath directory is missing. Root needs
+  # it for the nix-daemon's remote builds.
+  systemd.tmpfiles.rules = [
+    "d /root/.ssh 0700 root root -"
+    "d /root/.ssh/control 0700 root root -"
+  ];
+
   environment.systemPackages = [
     pkgs.sshfs
     pkgs.kitty # for term def
