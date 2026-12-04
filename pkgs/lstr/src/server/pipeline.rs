@@ -1,7 +1,7 @@
-use std::{fs::File, io::Write as _, path::Path, sync::Mutex};
+use std::{fs::File, io::Write as _, path::Path, sync::Mutex, thread};
 
-use anyhow::{Context as _, Result};
-use log::{error, info};
+use anyhow::{Context as _, Result, anyhow, bail};
+use log::{error, info, warn};
 
 use super::{
     Config,
@@ -9,10 +9,10 @@ use super::{
     queue::{Job, JobState, Queue, TargetState, TargetStatus},
 };
 use crate::{
-    build::build_target,
-    git::{MIRROR_REFSPECS, checkout, fetch, resolve},
-    target::diff_target,
-    targets::{Target, list_targets},
+    build::build_drv,
+    drvs::{Drvs, eval_drvs},
+    git::{MIRROR_REFSPECS, fetch, resolve},
+    targets::Target,
 };
 
 /// Status context that sums up a whole job. Make this one required on main.
@@ -72,6 +72,34 @@ pub fn run(ctx: &Ctx, job: &Job) {
     info!("Job {} finished: {state:?}", job.id);
 }
 
+/// Evaluates base and head in parallel. A missing or broken base only
+/// means every target counts as changed; a broken head fails the job.
+fn eval_refs(mirror: &Path, job: &Job) -> Result<(Drvs, Drvs)> {
+    let head_oid = resolve(mirror, &job.head)?;
+    // New branches have an all-zero base, and force-pushes can drop it
+    let base_oid = resolve(mirror, &job.base).ok();
+
+    let (base, head) = thread::scope(|s| {
+        let base = s.spawn(|| base_oid.map(|oid| eval_drvs(mirror, &job.base, oid)));
+        let head = s.spawn(|| eval_drvs(mirror, &job.head, head_oid));
+        (base.join(), head.join())
+    });
+
+    let head = head.map_err(|_| anyhow!("Head evaluation panicked"))??;
+    let base = match base.map_err(|_| anyhow!("Base evaluation panicked"))? {
+        Some(Ok(base)) => base,
+        Some(Err(err)) => {
+            warn!("Job {}: base evaluation failed, building everything: {err:#}", job.id);
+            Drvs::new()
+        }
+        None => {
+            warn!("Job {}: base {:.8} not found, building everything", job.id, job.base);
+            Drvs::new()
+        }
+    };
+    Ok((base, head))
+}
+
 /// Returns whether every target succeeded.
 fn run_inner(ctx: &Ctx, job: &Job) -> Result<bool> {
     let mirror = ctx.cfg.state_dir.join("mirror.git");
@@ -80,53 +108,54 @@ fn run_inner(ctx: &Ctx, job: &Job) -> Result<bool> {
         fetch(&mirror, &ctx.cfg.url, MIRROR_REFSPECS)?;
     }
 
-    let head_oid = resolve(&mirror, &job.head)?;
-    // New branches have an all-zero base, and force-pushes can drop it:
-    // without a base, every target is considered changed.
-    let has_base = resolve(&mirror, &job.base).is_ok();
+    let (base, head) = eval_refs(&mirror, job)?;
+    info!("Job {}: {} targets", job.id, head.len());
 
-    let targets = list_targets(&mirror, &job.head, true)?;
-    info!("Job {}: {} targets", job.id, targets.len());
-    ctx.queue.update(job.id, |j| {
-        j.targets = targets
-            .iter()
-            .map(|t| TargetStatus {
-                id: t.id(),
-                state: TargetState::Pending,
-                log: None,
-            })
-            .collect();
-    });
-    for t in &targets {
-        ctx.github
-            .status(&job.head, &status_context(t), State::Pending, "Queued", None);
+    // Unchanged targets are settled right away, only the others are queued
+    let mut todo = Vec::new();
+    let mut statuses = Vec::new();
+    for (id, (target, drv)) in &head {
+        let unchanged = drv.is_some() && base.get(id).map(|(_, b)| b) == Some(drv);
+        if unchanged {
+            ctx.github
+                .status(&job.head, &status_context(target), State::Success, "Unchanged", None);
+        } else {
+            ctx.github
+                .status(&job.head, &status_context(target), State::Pending, "Queued", None);
+            todo.push((statuses.len(), target, drv.as_deref()));
+        }
+        statuses.push(TargetStatus {
+            id: id.clone(),
+            state: if unchanged {
+                TargetState::Unchanged
+            } else {
+                TargetState::Pending
+            },
+            log: None,
+        });
     }
+    info!("Job {}: {} targets to build", job.id, todo.len());
+    ctx.queue.update(job.id, |j| j.targets = statuses);
 
     let job_dir = ctx.queue.job_dir(job.id);
-    // One checkout of head, shared by all builds of this job
-    let (head_path, _head_dir) = checkout(&mirror, head_oid)?;
     let mut all_ok = true;
 
-    for (idx, t) in targets.iter().enumerate() {
+    for (idx, t, drv) in todo {
         let context = status_context(t);
         let name = Ctx::log_name(t);
         let log_path = job_dir.join(&name);
         let url = ctx.log_url(job.id, &name);
         ctx.queue
             .update(job.id, |j| j.targets[idx].log = Some(name.clone()));
+        ctx.set_target(job.id, idx, TargetState::Building);
+        ctx.github
+            .status(&job.head, &context, State::Pending, "Building", url.as_deref());
 
-        let ok = match build_one(ctx, &mirror, &head_path, &log_path, job, idx, t, has_base) {
-            Ok(Outcome::Unchanged) => {
-                ctx.set_target(job.id, idx, TargetState::Unchanged);
-                ctx.github
-                    .status(&job.head, &context, State::Success, "Unchanged", None);
-                true
-            }
-            Ok(Outcome::Built) => {
+        match build_one(&log_path, drv) {
+            Ok(()) => {
                 ctx.set_target(job.id, idx, TargetState::Success);
                 ctx.github
                     .status(&job.head, &context, State::Success, "Built", url.as_deref());
-                true
             }
             Err(err) => {
                 // Keep the error next to the build output
@@ -134,59 +163,23 @@ fn run_inner(ctx: &Ctx, job: &Job) -> Result<bool> {
                     let _ = writeln!(f, "\nlstr: {err:#}");
                 }
                 ctx.set_target(job.id, idx, TargetState::Failure);
-                let summary = format!("{err}");
                 ctx.github
-                    .status(&job.head, &context, State::Failure, &summary, url.as_deref());
-                false
+                    .status(&job.head, &context, State::Failure, &format!("{err}"), url.as_deref());
+                all_ok = false;
             }
-        };
-        all_ok &= ok;
+        }
     }
 
     Ok(all_ok)
 }
 
-enum Outcome {
-    Unchanged,
-    Built,
-}
-
-fn build_one(
-    ctx: &Ctx,
-    mirror: &Path,
-    head_path: &Path,
-    log_path: &Path,
-    job: &Job,
-    idx: usize,
-    t: &Target,
-    has_base: bool,
-) -> Result<Outcome> {
-    if has_base {
-        let changed = diff_target(
-            &t.name,
-            &t.target_type,
-            t.system.as_deref(),
-            mirror,
-            &job.base,
-            &job.head,
-            true,
-        )?;
-        if !changed {
-            return Ok(Outcome::Unchanged);
-        }
-    }
-
-    ctx.set_target(job.id, idx, TargetState::Building);
+fn build_one(log_path: &Path, drv: Option<&str>) -> Result<()> {
     let log = File::create(log_path)
         .with_context(|| format!("Failed to create '{}'", log_path.display()))?;
-    build_target(
-        t.system.as_deref(),
-        &t.name,
-        &t.target_type,
-        head_path,
-        Some(&log),
-    )?;
-    Ok(Outcome::Built)
+    let Some(drv) = drv else {
+        bail!("Evaluation failed");
+    };
+    build_drv(drv, &log)
 }
 
 fn status_context(t: &Target) -> String {

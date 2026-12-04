@@ -85,3 +85,18 @@ pub fn build_target(
 
     Ok(())
 }
+
+/// Builds an already evaluated derivation, without evaluating the flake again.
+pub fn build_drv(drv: &str, log: &File) -> Result<()> {
+    let status = Command::new("nix")
+        .args(["build", "--no-link", "--log-format", "raw"])
+        .arg(format!("{drv}^*"))
+        .stdout(Stdio::from(log.try_clone()?))
+        .stderr(Stdio::from(log.try_clone()?))
+        .status()
+        .context("Failed to run `nix build`")?;
+    if !status.success() {
+        bail!("Build of '{drv}' failed ({status})");
+    }
+    Ok(())
+}

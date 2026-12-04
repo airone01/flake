@@ -1,0 +1,113 @@
+//! Evaluates the derivation of every target at a ref in one `nix eval`,
+//! so a job evaluates each ref once instead of once per target.
+
+use std::{collections::BTreeMap, path::Path, process::Command};
+
+use anyhow::{Context as _, Result, bail};
+use git2::Oid;
+use log::{error, trace};
+use serde_json::Value;
+
+use crate::{deriv_type::DerivType, git::checkout, targets::Target};
+
+/// `drvPath`s are wrapped in `tryEval`, so one broken target doesn't hide
+/// the others. Uncatchable errors (e.g. missing attributes) still fail
+/// the whole evaluation.
+const EXPR: &str = r#"
+let
+  flake = builtins.getFlake (toString ./.);
+  outputs = flake.outputs;
+  drv = x: let r = builtins.tryEval x.drvPath; in if r.success then r.value else null;
+in {
+  packages = builtins.mapAttrs (_: builtins.mapAttrs (_: drv)) (outputs.packages or {});
+  nixosConfigurations = builtins.mapAttrs (_: cfg: {
+    system = cfg.pkgs.stdenv.hostPlatform.system;
+    drv = drv cfg.config.system.build.toplevel;
+  }) (outputs.nixosConfigurations or {});
+}
+"#;
+
+/// Each target with its `.drv` path, `None` if it failed to evaluate.
+pub type Drvs = BTreeMap<String, (Target, Option<String>)>;
+
+fn parse(json: &str) -> Result<Drvs> {
+    let v: Value = serde_json::from_str(json)?;
+    let mut out = Drvs::new();
+    let mut add = |target: Target, drv: &Value| {
+        out.insert(target.id(), (target, drv.as_str().map(String::from)));
+    };
+
+    for (name, cfg) in v["nixosConfigurations"].as_object().into_iter().flatten() {
+        add(
+            Target {
+                target_type: DerivType::NixosConfiguration,
+                name: name.clone(),
+                system: cfg["system"].as_str().map(String::from),
+            },
+            &cfg["drv"],
+        );
+    }
+    for (system, pkgs) in v["packages"].as_object().into_iter().flatten() {
+        for (name, drv) in pkgs.as_object().into_iter().flatten() {
+            add(
+                Target {
+                    target_type: DerivType::Package,
+                    name: name.clone(),
+                    system: Some(system.clone()),
+                },
+                drv,
+            );
+        }
+    }
+    Ok(out)
+}
+
+/// Checks out `oid` from `repo_dir` and evaluates all targets there.
+pub fn eval_drvs(repo_dir: &Path, r#ref: &str, oid: Oid) -> Result<Drvs> {
+    let (tmp_path, tmpdir) = checkout(repo_dir, oid)?;
+    trace!("Evaluating all targets at '{ref}'");
+
+    let out = Command::new("nix")
+        .current_dir(&tmp_path)
+        .args(["eval", "--impure", "--json", "--expr", EXPR])
+        .output()
+        .context("Failed to run `nix eval`")?;
+    tmpdir
+        .close()
+        .unwrap_or_else(|err| error!("Failed to close temp dir: {err}"));
+
+    if !out.status.success() {
+        bail!(
+            "Evaluation of targets at '{ref}' failed ({}):\n{}",
+            out.status,
+            String::from_utf8_lossy(&out.stderr).trim_end()
+        );
+    }
+    parse(&String::from_utf8(out.stdout)?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_targets() {
+        let drvs = parse(
+            r#"{
+              "nixosConfigurations": {"hercules": {"system": "aarch64-linux", "drv": "/nix/store/h.drv"}},
+              "packages": {
+                "x86_64-linux": {"lstr": "/nix/store/l.drv", "broken": null},
+                "aarch64-linux": {"lstr": "/nix/store/la.drv"}
+              }
+            }"#,
+        )
+        .unwrap();
+
+        let (t, drv) = &drvs["nixosConfigurations/hercules"];
+        assert_eq!(t.system.as_deref(), Some("aarch64-linux"));
+        assert_eq!(drv.as_deref(), Some("/nix/store/h.drv"));
+        assert_eq!(drvs["packages/x86_64-linux/lstr"].1.as_deref(), Some("/nix/store/l.drv"));
+        assert_eq!(drvs["packages/aarch64-linux/lstr"].1.as_deref(), Some("/nix/store/la.drv"));
+        assert_eq!(drvs["packages/x86_64-linux/broken"].1, None);
+    }
+}
