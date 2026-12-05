@@ -56,10 +56,9 @@ pub fn serve(cfg: Config) -> Result<()> {
 
     let cfg = Arc::new(cfg);
     let queue = Queue::new(cfg.state_dir.clone());
-    let github = Arc::new(GitHub {
-        repo: cfg.repo.clone(),
-        token: cfg.token.clone(),
-    });
+    let github = Arc::new(GitHub::new(cfg.repo.clone(), cfg.token.clone()));
+    // Before the workers start, so the retries' statuses come after these
+    pipeline::recover(&queue, &github);
     let fetch_lock = Arc::new(Mutex::new(()));
 
     for n in 0..cfg.jobs.max(1) {

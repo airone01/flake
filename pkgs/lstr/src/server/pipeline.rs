@@ -43,6 +43,55 @@ impl Ctx<'_> {
     }
 }
 
+/// Deals with jobs a restart interrupted: their unfinished statuses become
+/// errors on GitHub, and each one is queued again, unless a newer job for
+/// the same PR replaces it.
+pub fn recover(queue: &Queue, github: &GitHub) {
+    // newest first, so an older job sees its PR's retry and is skipped
+    for job in queue.take_interrupted() {
+        let replaced = job.pr.is_some()
+            && queue
+                .snapshot()
+                .iter()
+                .any(|j| j.pr == job.pr && j.id > job.id);
+
+        let (retry, note) = if replaced {
+            (None, "Interrupted by a restart, replaced by a newer job".to_string())
+        } else {
+            let id = queue.push(super::webhook::Request {
+                pr: job.pr,
+                base: job.base.clone(),
+                head: job.head.clone(),
+            });
+            (Some(id), format!("Interrupted by a restart, retrying as job {id}"))
+        };
+        info!("Job {}: {note}", job.id);
+        queue.update(job.id, |j| {
+            j.message = Some(note.clone());
+            j.retried_as = retry;
+        });
+
+        // Queued jobs never posted anything
+        if job.state != JobState::Running {
+            continue;
+        }
+        for t in job
+            .targets
+            .iter()
+            .filter(|t| matches!(t.state, TargetState::Pending | TargetState::Building))
+        {
+            github.status(
+                &job.head,
+                &format!("{AGGREGATE}/{}", t.id),
+                State::Error,
+                "Interrupted by a restart",
+                None,
+            );
+        }
+        github.status(&job.head, AGGREGATE, State::Error, &note, None);
+    }
+}
+
 /// Runs a job to completion and posts its statuses.
 pub fn run(ctx: &Ctx, job: &Job) {
     ctx.github
@@ -185,4 +234,60 @@ fn build_one(log_path: &Path, drv: Option<&str>) -> Result<()> {
 
 fn status_context(t: &Target) -> String {
     format!("{AGGREGATE}/{}", t.id())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::server::webhook::Request;
+
+    fn req(pr: Option<u64>, head: &str) -> Request {
+        Request {
+            pr,
+            base: "base".into(),
+            head: head.into(),
+        }
+    }
+
+    #[test]
+    fn restart_retries_interrupted_jobs() {
+        let dir = tempdir::TempDir::new("lstr-test").unwrap();
+        let (running, replaced, queued, push) = {
+            let q = Queue::new(dir.path().to_path_buf());
+            let running = q.push(req(Some(1), "a"));
+            q.take(); // PR 1 starts...
+            let replaced = q.push(req(Some(2), "b"));
+            q.take(); // ...and so does PR 2,
+            q.push(req(Some(2), "c")); // which gets a newer push
+            let push = q.push(req(None, "d"));
+            (running, replaced, q.snapshot()[1].id, push)
+            // lstr stops here
+        };
+
+        // dry-run: statuses are only logged
+        let github = GitHub::new("o/r".into(), None);
+        let q = Queue::new(dir.path().to_path_buf());
+        recover(&q, &github);
+
+        let jobs = q.snapshot();
+        let get = |id| jobs.iter().find(|j| j.id == id).unwrap();
+        for id in [running, replaced, queued, push] {
+            assert_eq!(get(id).state, JobState::Error, "job {id}");
+        }
+
+        // PR 1 and the push are retried; PR 2 is retried once, from its newest job
+        let retried: Vec<_> = jobs.iter().filter(|j| j.state == JobState::Queued).collect();
+        let heads: Vec<_> = retried.iter().map(|j| j.head.as_str()).collect();
+        assert_eq!(retried.len(), 3, "{heads:?}");
+        for head in ["a", "c", "d"] {
+            assert!(heads.contains(&head), "{heads:?}");
+        }
+        assert!(get(running).retried_as.is_some());
+        assert_eq!(get(replaced).retried_as, None);
+        assert!(get(replaced).message.as_deref().unwrap().contains("newer job"));
+        assert!(get(running).finished.is_some());
+
+        // The retries run: the workers get them
+        assert_eq!(q.take().state, JobState::Running);
+    }
 }

@@ -39,7 +39,7 @@ dt { color: var(--muted); }
 dd { margin: 0; }
 .state { font-weight: 600; }
 .success, .unchanged { color: var(--ok); }
-.failure, .error { color: var(--bad); }
+.failure, .error, .interrupted { color: var(--bad); }
 .running, .building, .queued, .pending { color: var(--run); }
 .superseded { color: var(--muted); }
 .unchanged { font-weight: normal; }
@@ -112,6 +112,7 @@ fn target_label(state: TargetState) -> &'static str {
         TargetState::Building => "building",
         TargetState::Success => "success",
         TargetState::Failure => "failure",
+        TargetState::Interrupted => "interrupted",
     }
 }
 
@@ -186,6 +187,7 @@ fn summary(job: &Job) -> String {
     [
         (count(TargetState::Success), "built"),
         (count(TargetState::Failure), "failed"),
+        (count(TargetState::Interrupted), "interrupted"),
         (count(TargetState::Building) + count(TargetState::Pending), "to do"),
         (count(TargetState::Unchanged), "unchanged"),
     ]
@@ -247,6 +249,9 @@ pub fn job(repo: &str, job: &Job) -> String {
     if let Some(started) = job.started {
         let _ = writeln!(body, "<dt>Started</dt><dd>{}</dd>", datetime(started));
     }
+    if let Some(retry) = job.retried_as {
+        let _ = writeln!(body, r#"<dt>Retried as</dt><dd><a href="/jobs/{retry}">#{retry}</a></dd>"#);
+    }
     let took = job_duration(job);
     if !took.is_empty() {
         let _ = writeln!(body, "<dt>Took</dt><dd>{}</dd>", escape(&took));
@@ -266,7 +271,7 @@ pub fn job(repo: &str, job: &Job) -> String {
         // Failures first, then what's in progress, then the rest
         let mut targets: Vec<_> = job.targets.iter().collect();
         targets.sort_by_key(|t| match t.state {
-            TargetState::Failure => 0,
+            TargetState::Failure | TargetState::Interrupted => 0,
             TargetState::Building => 1,
             TargetState::Pending => 2,
             TargetState::Success => 3,
@@ -336,6 +341,7 @@ mod tests {
             started: Some(10),
             finished: Some(70),
             message: Some("evaluation failed: <script>".into()),
+            retried_as: Some(43),
             targets: vec![TargetStatus {
                 id: "packages/x86_64-linux/lstr".into(),
                 state: TargetState::Failure,
@@ -348,6 +354,7 @@ mod tests {
         assert!(html.contains(r#"href="https://github.com/airone01/flake/pull/7""#));
         assert!(html.contains(r#"href="/jobs/42/packages_x86_64-linux_lstr.log""#));
         assert!(html.contains("<dd>1m 0s</dd>"));
+        assert!(html.contains(r#"<a href="/jobs/43">#43</a>"#));
         // finished jobs don't auto-refresh
         assert!(!html.contains("http-equiv"));
     }

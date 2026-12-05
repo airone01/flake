@@ -39,6 +39,8 @@ pub enum TargetState {
     Building,
     Success,
     Failure,
+    /// lstr stopped before it finished
+    Interrupted,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -62,6 +64,9 @@ pub struct Job {
     #[serde(default)]
     pub finished: Option<u64>,
     pub message: Option<String>,
+    /// Set when the job was interrupted and queued again under this id
+    #[serde(default)]
+    pub retried_as: Option<u64>,
     pub targets: Vec<TargetStatus>,
 }
 
@@ -77,7 +82,7 @@ pub struct Queue {
 const KEEP_JOBS: usize = 100;
 
 /// Reads the most recent saved jobs, oldest first. Jobs that were queued or
-/// running when lstr stopped are marked as errors: nothing will finish them.
+/// running when lstr stopped keep their state: see `take_interrupted`.
 fn load_jobs(state_dir: &std::path::Path) -> VecDeque<Job> {
     let Ok(entries) = fs::read_dir(state_dir.join("jobs")) else {
         return VecDeque::new();
@@ -90,16 +95,7 @@ fn load_jobs(state_dir: &std::path::Path) -> VecDeque<Job> {
         .collect();
     jobs.sort_by_key(|j| j.id);
     let skip = jobs.len().saturating_sub(KEEP_JOBS);
-    jobs.into_iter()
-        .skip(skip)
-        .map(|mut j| {
-            if j.state.is_active() {
-                j.state = JobState::Error;
-                j.message = Some("Interrupted: lstr restarted".into());
-            }
-            j
-        })
-        .collect()
+    jobs.into_iter().skip(skip).collect()
 }
 
 pub fn now() -> u64 {
@@ -111,19 +107,42 @@ pub fn now() -> u64 {
 
 impl Queue {
     pub fn new(state_dir: PathBuf) -> Arc<Self> {
+        let jobs = load_jobs(&state_dir);
+        // Ids start at the current time in milliseconds, and always above
+        // the saved jobs, so they never collide across restarts
+        let clock = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_millis() as u64)
+            .unwrap_or_default();
+        let after_saved = jobs.back().map_or(0, |j| j.id + 1);
         Arc::new(Self {
             pending: Mutex::new(VecDeque::new()),
             wake: Condvar::new(),
-            // Millisecond start time keeps ids unique across restarts
-            next_id: AtomicU64::new(
-                SystemTime::now()
-                    .duration_since(UNIX_EPOCH)
-                    .map(|d| d.as_millis() as u64)
-                    .unwrap_or_default(),
-            ),
-            jobs: Mutex::new(load_jobs(&state_dir)),
+            next_id: AtomicU64::new(clock.max(after_saved)),
+            jobs: Mutex::new(jobs),
             state_dir,
         })
+    }
+
+    /// Marks the jobs that were queued or running when lstr stopped as
+    /// errors, and returns them as they were, newest first.
+    pub fn take_interrupted(&self) -> Vec<Job> {
+        let mut jobs = self.jobs.lock().unwrap();
+        let mut interrupted = Vec::new();
+        for job in jobs.iter_mut().filter(|j| j.state.is_active()) {
+            interrupted.push(job.clone());
+            job.state = JobState::Error;
+            job.finished = Some(now());
+            job.message = Some("Interrupted: lstr restarted".into());
+            for t in &mut job.targets {
+                if matches!(t.state, TargetState::Pending | TargetState::Building) {
+                    t.state = TargetState::Interrupted;
+                }
+            }
+            self.persist(job);
+        }
+        interrupted.sort_by_key(|j| std::cmp::Reverse(j.id));
+        interrupted
     }
 
     pub fn get(&self, id: u64) -> Option<Job> {
@@ -147,6 +166,7 @@ impl Queue {
             started: None,
             finished: None,
             message: None,
+            retried_as: None,
             targets: Vec::new(),
         };
         {
