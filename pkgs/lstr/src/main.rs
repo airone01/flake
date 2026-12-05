@@ -123,8 +123,23 @@ enum Commands {
         token_file: Option<PathBuf>,
         #[arg(long, default_value_t = 1, help = "Jobs to run in parallel")]
         jobs: usize,
-        #[arg(long, help = "Public base URL, used to link build logs")]
+        #[arg(
+            long,
+            help = "Public base URL, used to link build logs and for GitHub sign-in"
+        )]
         public_url: Option<String>,
+        #[arg(
+            long,
+            requires = "github_client_secret_file",
+            help = "Client ID of the GitHub OAuth app used for signing in"
+        )]
+        github_client_id: Option<String>,
+        #[arg(
+            long,
+            requires = "github_client_id",
+            help = "File containing the GitHub OAuth app's client secret"
+        )]
+        github_client_secret_file: Option<PathBuf>,
     },
 }
 
@@ -254,6 +269,8 @@ fn run(args: Cli) -> Result<()> {
             token_file,
             jobs,
             public_url,
+            github_client_id,
+            github_client_secret_file,
         } => server::serve(server::Config {
             url: url.unwrap_or_else(|| format!("https://github.com/{repo}.git")),
             repo,
@@ -261,11 +278,13 @@ fn run(args: Cli) -> Result<()> {
             listen,
             state_dir,
             secret: server::read_secret(&webhook_secret_file)?.into_bytes(),
-            token: token_file
-                .map(|f| server::read_secret(&f))
-                .transpose()?,
+            token: token_file.map(|f| server::read_secret(&f)).transpose()?,
             jobs,
             public_url,
+            oauth: match (github_client_id, github_client_secret_file) {
+                (Some(id), Some(file)) => Some((id, server::read_secret(&file)?)),
+                _ => None,
+            },
         }),
     }
 }

@@ -77,9 +77,7 @@ pub fn build_target(
             .stderr(Stdio::from(file.try_clone()?)),
         None => cmd.stdout(Stdio::inherit()).stderr(Stdio::inherit()),
     };
-    let status = cmd
-        .status()
-    .context("Failed to run `nix build`")?;
+    let status = cmd.status().context("Failed to run `nix build`")?;
     if !status.success() {
         bail!("Build of '{target}' failed ({status})");
     }
@@ -107,7 +105,10 @@ pub fn build_drv(drv: &str, mut log: &File) -> Result<()> {
     }
 
     if log.metadata()?.len() == before {
-        writeln!(log, "Nothing to build: every output was already in the store.")?;
+        writeln!(
+            log,
+            "Nothing to build: every output was already in the store."
+        )?;
     }
     Ok(())
 }

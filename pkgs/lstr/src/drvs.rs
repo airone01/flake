@@ -106,8 +106,14 @@ mod tests {
         let (t, drv) = &drvs["nixosConfigurations/hercules"];
         assert_eq!(t.system.as_deref(), Some("aarch64-linux"));
         assert_eq!(drv.as_deref(), Some("/nix/store/h.drv"));
-        assert_eq!(drvs["packages/x86_64-linux/lstr"].1.as_deref(), Some("/nix/store/l.drv"));
-        assert_eq!(drvs["packages/aarch64-linux/lstr"].1.as_deref(), Some("/nix/store/la.drv"));
+        assert_eq!(
+            drvs["packages/x86_64-linux/lstr"].1.as_deref(),
+            Some("/nix/store/l.drv")
+        );
+        assert_eq!(
+            drvs["packages/aarch64-linux/lstr"].1.as_deref(),
+            Some("/nix/store/la.drv")
+        );
         assert_eq!(drvs["packages/x86_64-linux/broken"].1, None);
     }
 }

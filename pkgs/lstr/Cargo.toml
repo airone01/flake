@@ -5,18 +5,32 @@ edition = "2024"
 
 [dependencies]
 anyhow = "1.0.104"
+axum = "0.8.9"
+axum-extra = { version = "0.12.6", features = ["cookie"] }
 clap = { version = "4.6.7", features = ["derive"] }
 colog = "1.4.0"
 console = "0.16.6"
+cookie = "0.18.3"
+getrandom = "0.4.3"
 git2 = "0.21.0"
 hex = "0.4.3"
 hmac = "0.13.0"
 log = "0.4.35"
+rusqlite = { version = "0.43.0", features = ["bundled"] }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 sha2 = "0.11.3"
 similar = { version = "3.2.1", features = ["inline"] }
 strum = { version = "0.28.0", features = ["derive"] }
 tempdir = "0.3.7"
-tiny_http = "0.12.0"
+tokio = { version = "1.54.1", features = [
+  "rt-multi-thread",
+  "macros",
+  "net",
+  "fs",
+  "signal",
+] }
 ureq = { version = "3.5.2", features = ["json"] }
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }

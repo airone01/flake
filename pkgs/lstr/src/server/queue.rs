@@ -146,7 +146,12 @@ impl Queue {
     }
 
     pub fn get(&self, id: u64) -> Option<Job> {
-        self.jobs.lock().unwrap().iter().find(|j| j.id == id).cloned()
+        self.jobs
+            .lock()
+            .unwrap()
+            .iter()
+            .find(|j| j.id == id)
+            .cloned()
     }
 
     pub fn job_dir(&self, id: u64) -> PathBuf {
