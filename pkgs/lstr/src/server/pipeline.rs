@@ -67,6 +67,7 @@ pub fn run(ctx: &Ctx, job: &Job) {
     ctx.github.status(&job.head, AGGREGATE, gh_state, summary, None);
     ctx.queue.update(job.id, |j| {
         j.state = state;
+        j.finished = Some(super::queue::now());
         j.message = Some(message);
     });
     info!("Job {} finished: {state:?}", job.id);

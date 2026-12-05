@@ -1,5 +1,6 @@
 use std::{
     fs::File,
+    io::Write as _,
     path::Path,
     process::{Command, Stdio},
 };
@@ -87,16 +88,26 @@ pub fn build_target(
 }
 
 /// Builds an already evaluated derivation, without evaluating the flake again.
-pub fn build_drv(drv: &str, log: &File) -> Result<()> {
+/// The log starts with the command, and says so when there was nothing to do:
+/// `nix build` prints nothing when every output is already in the store.
+pub fn build_drv(drv: &str, mut log: &File) -> Result<()> {
+    let installable = format!("{drv}^*");
+    writeln!(log, "$ nix build --no-link {installable}")?;
+    let before = log.metadata()?.len();
+
     let status = Command::new("nix")
         .args(["build", "--no-link", "--log-format", "raw"])
-        .arg(format!("{drv}^*"))
+        .arg(&installable)
         .stdout(Stdio::from(log.try_clone()?))
         .stderr(Stdio::from(log.try_clone()?))
         .status()
         .context("Failed to run `nix build`")?;
     if !status.success() {
         bail!("Build of '{drv}' failed ({status})");
+    }
+
+    if log.metadata()?.len() == before {
+        writeln!(log, "Nothing to build: every output was already in the store.")?;
     }
     Ok(())
 }

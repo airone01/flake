@@ -2,6 +2,7 @@
 //! locally, reporting commit statuses.
 
 mod github;
+mod html;
 mod pipeline;
 mod queue;
 mod webhook;
@@ -100,8 +101,19 @@ fn header<'a>(req: &'a Request, name: &'static str) -> Option<&'a str> {
         .map(|h| h.value.as_str())
 }
 
-fn json_header() -> Header {
-    Header::from_bytes("Content-Type", "application/json").unwrap()
+fn content_type(value: &str) -> Header {
+    Header::from_bytes("Content-Type", value).unwrap()
+}
+
+fn html(code: u16, body: String) -> Response<std::io::Cursor<Vec<u8>>> {
+    Response::from_string(body)
+        .with_status_code(code)
+        .with_header(content_type("text/html; charset=utf-8"))
+}
+
+fn json(value: &impl serde::Serialize) -> Response<std::io::Cursor<Vec<u8>>> {
+    Response::from_data(serde_json::to_vec_pretty(value).unwrap_or_default())
+        .with_header(content_type("application/json"))
 }
 
 fn text(code: u16, body: &str) -> Response<std::io::Cursor<Vec<u8>>> {
@@ -110,7 +122,8 @@ fn text(code: u16, body: &str) -> Response<std::io::Cursor<Vec<u8>>> {
 
 fn handle(cfg: &Config, queue: &Queue, mut req: Request) -> std::io::Result<()> {
     let url = req.url().to_string();
-    match (req.method(), url.as_str()) {
+    let path = url.split_once('?').map_or(url.as_str(), |(path, _)| path);
+    match (req.method(), path) {
         (Method::Post, "/webhook") => {
             let mut body = Vec::new();
             req.as_reader().take(MAX_BODY).read_to_end(&mut body)?;
@@ -133,22 +146,28 @@ fn handle(cfg: &Config, queue: &Queue, mut req: Request) -> std::io::Result<()> 
                 }
             }
         }
-        (Method::Get, "/") => {
-            let body = serde_json::to_vec_pretty(&queue.snapshot()).unwrap_or_default();
-            req.respond(Response::from_data(body).with_header(json_header()))
-        }
-        (Method::Get, path) if path.starts_with("/jobs/") => match log_path(queue, path) {
-            Some(file) => match fs::File::open(file) {
-                Ok(f) => req.respond(
-                    Response::from_file(f).with_header(
-                        Header::from_bytes("Content-Type", "text/plain; charset=utf-8").unwrap(),
-                    ),
+        (Method::Get, "/") => req.respond(html(200, html::index(&cfg.repo, &queue.snapshot()))),
+        (Method::Get, "/jobs.json") => req.respond(json(&queue.snapshot())),
+        (Method::Get, path) if path.starts_with("/jobs/") => {
+            let rest = &path["/jobs/".len()..];
+            if let Some(id) = rest.strip_suffix(".json").and_then(|id| id.parse().ok()) {
+                return match queue.get(id) {
+                    Some(job) => req.respond(json(&job)),
+                    None => req.respond(text(404, "not found\n")),
+                };
+            }
+            if let Some(job) = rest.parse().ok().and_then(|id| queue.get(id)) {
+                return req.respond(html(200, html::job(&cfg.repo, &job)));
+            }
+            match log_path(queue, path).and_then(|file| fs::File::open(file).ok()) {
+                Some(f) => req.respond(
+                    Response::from_file(f).with_header(content_type("text/plain; charset=utf-8")),
                 ),
-                Err(_) => req.respond(text(404, "not found\n")),
-            },
-            None => req.respond(text(404, "not found\n")),
-        },
-        _ => req.respond(text(404, "not found\n")),
+                None => req.respond(html(404, html::not_found(&cfg.repo))),
+            }
+        }
+        (Method::Get, _) => req.respond(html(404, html::not_found(&cfg.repo))),
+        _ => req.respond(text(405, "method not allowed\n")),
     }
 }
 
