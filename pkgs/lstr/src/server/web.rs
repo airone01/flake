@@ -1,4 +1,4 @@
-//! The website: job pages, GitHub webhook, accounts.
+//! The website: jobs, repositories, accounts, and the GitHub App's webhook.
 
 use std::sync::Arc;
 
@@ -17,11 +17,13 @@ use serde::Deserialize;
 use super::{
     Config,
     auth::{OAuth, Viewer, safe_next, same_secret},
-    db::Db,
-    html::{self, Layout},
+    db::{Db, Repo, RepoState},
+    github::GitHub,
+    html::{self, Layout, RepoControls},
     log_path,
     queue::{Queue, now},
-    webhook,
+    sync_installations,
+    webhook::{self, Event},
 };
 
 const SESSION_COOKIE: &str = "lstr_session";
@@ -37,6 +39,7 @@ pub struct AppState {
     pub cfg: Arc<Config>,
     pub queue: Arc<Queue>,
     pub db: Arc<Db>,
+    pub github: Arc<GitHub>,
     pub oauth: Option<Arc<OAuth>>,
 }
 
@@ -79,6 +82,7 @@ impl FromRequestParts<AppState> for Viewer {
         if let Some(token) = jar.get(SESSION_COOKIE).map(Cookie::value) {
             match state.db.session(token, now() as i64) {
                 Ok(Some((user, csrf))) => {
+                    viewer.admin = state.cfg.is_admin(&user.login);
                     viewer.user = Some(user);
                     viewer.csrf = Some(csrf);
                 }
@@ -105,6 +109,10 @@ pub fn router(state: AppState) -> Router {
         .route("/account", get(account))
         .route("/account/sessions/revoke", post(revoke_sessions))
         .route("/account/delete", post(delete_account))
+        .route("/repos", get(repos))
+        .route("/repos/{owner}/{name}", get(repo).post(repo_action))
+        .route("/admin", get(admin))
+        .route("/admin/sync", post(admin_sync))
         .fallback(not_found)
         .layer(axum::extract::DefaultBodyLimit::max(MAX_BODY))
         .layer(axum::middleware::map_response(security_headers))
@@ -132,11 +140,8 @@ async fn security_headers(mut res: Response) -> Response {
     res
 }
 
-fn layout<'a>(state: &'a AppState, viewer: &'a Viewer) -> Layout<'a> {
-    Layout {
-        repo: &state.cfg.repo,
-        viewer,
-    }
+fn layout<'a>(_state: &'a AppState, viewer: &'a Viewer) -> Layout<'a> {
+    Layout { viewer }
 }
 
 fn page(status: StatusCode, body: String) -> Response {
@@ -216,17 +221,292 @@ async fn github_webhook(
         return (StatusCode::UNAUTHORIZED, "bad signature\n").into_response();
     }
     let event = header("X-GitHub-Event").unwrap_or_default().to_string();
-    match webhook::parse(&event, &body, &state.cfg.repo, &state.cfg.branch) {
-        Ok(Some(r)) => {
-            let id = state.queue.push(r);
+    match webhook::parse(&event, &body).and_then(|e| handle_event(&state, e)) {
+        Ok(Handled::Queued(id)) => {
             info!("Queued job {id} from '{event}'");
             (StatusCode::ACCEPTED, format!("queued {id}\n")).into_response()
         }
-        Ok(None) => (StatusCode::OK, "ignored\n").into_response(),
+        Ok(Handled::Done(what)) => (StatusCode::OK, format!("{what}\n")).into_response(),
         Err(err) => {
             warn!("Bad '{event}' webhook: {err:#}");
             (StatusCode::BAD_REQUEST, format!("{err:#}\n")).into_response()
         }
+    }
+}
+
+enum Handled {
+    Queued(u64),
+    /// What happened, for GitHub's delivery log
+    Done(&'static str),
+}
+
+fn handle_event(state: &AppState, event: Event) -> anyhow::Result<Handled> {
+    let db = &state.db;
+    let t = now() as i64;
+    match event {
+        Event::Ignored => Ok(Handled::Done("ignored")),
+        Event::Added {
+            installation,
+            repos,
+            sender,
+        } => {
+            db.upsert_installation(installation.id, &installation.account.login, t)?;
+            // Admins don't need to approve their own repositories
+            let approve = state.cfg.is_admin(&sender.login);
+            for repo in &repos {
+                let repo = db.add_repo(repo, installation.id, Some(sender.id), approve, t)?;
+                info!(
+                    "{} added {} ({})",
+                    sender.login,
+                    repo.full_name,
+                    repo.state.as_str()
+                );
+            }
+            Ok(Handled::Done("added"))
+        }
+        Event::Removed { repos } => {
+            db.detach_repos(&repos)?;
+            Ok(Handled::Done("removed"))
+        }
+        Event::Uninstalled { installation } => {
+            info!("Installation {installation} removed");
+            db.delete_installation(installation)?;
+            Ok(Handled::Done("uninstalled"))
+        }
+        Event::Build {
+            repo,
+            push,
+            request,
+        } => {
+            let Some(known) = db.repo(repo.id)? else {
+                return Ok(Handled::Done("unknown repository"));
+            };
+            db.refresh_repo(&repo)?;
+            if repo.private {
+                return Ok(Handled::Done("private repositories aren't supported"));
+            }
+            if !known.builds() {
+                return Ok(Handled::Done("repository not enabled"));
+            }
+            if let Some((pushed, default)) = push
+                && pushed != *known.branch.as_ref().unwrap_or(&default)
+            {
+                return Ok(Handled::Done("other branch"));
+            }
+            Ok(Handled::Queued(state.queue.push(request)))
+        }
+    }
+}
+
+// --- Repositories
+
+async fn repos(State(state): State<AppState>, viewer: Viewer) -> Response {
+    let repos = state.db.repos().unwrap_or_else(|err| {
+        warn!("Failed to list repositories: {err:#}");
+        Vec::new()
+    });
+    page(
+        StatusCode::OK,
+        html::repos(
+            &layout(&state, &viewer),
+            &repos,
+            state.github.install_url().as_deref(),
+        ),
+    )
+}
+
+/// Owners manage their repositories, admins all of them.
+fn can_manage(viewer: &Viewer, repo: &Repo) -> bool {
+    viewer
+        .user
+        .as_ref()
+        .is_some_and(|u| viewer.admin || repo.requested_by == Some(u.github_id))
+}
+
+/// Pending, rejected and private repositories are only shown to whoever
+/// can manage them.
+fn visible_repo(state: &AppState, viewer: &Viewer, owner: &str, name: &str) -> Option<Repo> {
+    let repo = state
+        .db
+        .repo_by_name(&format!("{owner}/{name}"))
+        .ok()
+        .flatten()?;
+    let public = repo.state == RepoState::Approved && !repo.private;
+    (public || can_manage(viewer, &repo)).then_some(repo)
+}
+
+async fn repo(
+    State(state): State<AppState>,
+    viewer: Viewer,
+    Path((owner, name)): Path<(String, String)>,
+) -> Response {
+    let Some(repo) = visible_repo(&state, &viewer, &owner, &name) else {
+        return not_found(State(state), viewer).await;
+    };
+    let jobs: Vec<_> = state
+        .queue
+        .snapshot()
+        .into_iter()
+        .filter(|j| j.repo_id == repo.id)
+        .collect();
+    let controls = viewer
+        .csrf
+        .as_deref()
+        .filter(|_| can_manage(&viewer, &repo))
+        .map(|csrf| RepoControls {
+            csrf,
+            admin: viewer.admin,
+        });
+    page(
+        StatusCode::OK,
+        html::repo(&layout(&state, &viewer), &repo, &jobs, controls.as_ref()),
+    )
+}
+
+#[derive(Deserialize)]
+struct RepoForm {
+    csrf: String,
+    action: String,
+    branch: Option<String>,
+    confirm: Option<String>,
+}
+
+/// Git allows more, but this covers real branch names and keeps them safe
+/// to show and compare.
+fn valid_branch(b: &str) -> bool {
+    !b.is_empty()
+        && b.len() <= 255
+        && !b.starts_with(['-', '/', '.'])
+        && !b.ends_with(['/', '.'])
+        && !b.contains("..")
+        && !b.contains("//")
+        && b.chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | '/'))
+}
+
+async fn repo_action(
+    State(state): State<AppState>,
+    viewer: Viewer,
+    Path((owner, name)): Path<(String, String)>,
+    Form(form): Form<RepoForm>,
+) -> Response {
+    let forbidden = |state: &AppState, viewer: &Viewer| {
+        message(
+            state,
+            viewer,
+            StatusCode::FORBIDDEN,
+            "Not allowed",
+            "That form expired, or you can't manage this repository.",
+        )
+    };
+    let csrf_ok = viewer
+        .csrf
+        .as_deref()
+        .is_some_and(|c| same_secret(c, &form.csrf));
+    let Some(repo) =
+        visible_repo(&state, &viewer, &owner, &name).filter(|r| csrf_ok && can_manage(&viewer, r))
+    else {
+        return forbidden(&state, &viewer);
+    };
+    let who = viewer.user.as_ref().map_or("?", |u| u.login.as_str());
+    let db = &state.db;
+    let back = Redirect::to(&format!("/repos/{}", repo.full_name)).into_response();
+
+    let res = match form.action.as_str() {
+        "approve" if viewer.admin && !repo.private => {
+            db.set_repo_state(repo.id, RepoState::Approved)
+        }
+        "reject" if viewer.admin => db.set_repo_state(repo.id, RepoState::Rejected),
+        "pause" => db.set_repo_paused(repo.id, true),
+        "resume" => db.set_repo_paused(repo.id, false),
+        "branch" => {
+            let branch = form.branch.as_deref().map(str::trim).unwrap_or_default();
+            if !branch.is_empty() && !valid_branch(branch) {
+                return message(
+                    &state,
+                    &viewer,
+                    StatusCode::BAD_REQUEST,
+                    "Invalid branch",
+                    "Branch names may use letters, digits, '-', '_', '.' and '/'.",
+                );
+            }
+            db.set_repo_branch(repo.id, Some(branch).filter(|b| !b.is_empty()))
+        }
+        "remove" if form.confirm.as_deref() == Some("yes") => {
+            if let Err(err) = db.delete_repo(repo.id) {
+                warn!("Failed to remove {}: {err:#}", repo.full_name);
+            }
+            info!("{who} removed {}", repo.full_name);
+            return Redirect::to("/account").into_response();
+        }
+        "remove" => return back,
+        _ => return forbidden(&state, &viewer),
+    };
+    match res {
+        Ok(()) => {
+            info!("{who}: {} on {}", form.action, repo.full_name);
+            back
+        }
+        Err(err) => {
+            warn!("Failed to {} {}: {err:#}", form.action, repo.full_name);
+            message(
+                &state,
+                &viewer,
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "Error",
+                "That didn't work. Try again.",
+            )
+        }
+    }
+}
+
+async fn admin(State(state): State<AppState>, viewer: Viewer) -> Response {
+    let Some(csrf) = viewer.csrf.as_deref().filter(|_| viewer.admin) else {
+        return not_found(State(state), viewer).await;
+    };
+    let repos = state.db.repos().unwrap_or_default();
+    page(
+        StatusCode::OK,
+        html::admin(
+            &layout(&state, &viewer),
+            &repos,
+            csrf,
+            state.github.enabled(),
+        ),
+    )
+}
+
+async fn admin_sync(
+    State(state): State<AppState>,
+    viewer: Viewer,
+    Form(form): Form<CsrfForm>,
+) -> Response {
+    if !viewer.admin || !check_csrf(&viewer, &form) {
+        return message(
+            &state,
+            &viewer,
+            StatusCode::FORBIDDEN,
+            "Not allowed",
+            "That form expired. Try again.",
+        );
+    }
+    let (cfg, github, db) = (state.cfg.clone(), state.github.clone(), state.db.clone());
+    match tokio::task::spawn_blocking(move || sync_installations(&cfg, &github, &db)).await {
+        Ok(Ok(n)) => {
+            info!("Synced installations: {n} repositories");
+            Redirect::to("/admin").into_response()
+        }
+        Ok(Err(err)) => {
+            warn!("Failed to sync installations: {err:#}");
+            message(
+                &state,
+                &viewer,
+                StatusCode::BAD_GATEWAY,
+                "Sync failed",
+                &format!("{err:#}"),
+            )
+        }
+        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
     }
 }
 
@@ -402,9 +682,23 @@ async fn account(State(state): State<AppState>, viewer: Viewer) -> Response {
         return Redirect::to("/login?next=/account").into_response();
     };
     let sessions = state.db.count_sessions(user.id, now() as i64).unwrap_or(1);
+    let repos: Vec<_> = state
+        .db
+        .repos()
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|r| r.requested_by == Some(user.github_id))
+        .collect();
     page(
         StatusCode::OK,
-        html::account(&layout(&state, &viewer), user, csrf, sessions),
+        html::account(
+            &layout(&state, &viewer),
+            user,
+            csrf,
+            sessions,
+            &repos,
+            state.github.install_url().as_deref(),
+        ),
     )
 }
 
@@ -493,11 +787,9 @@ mod tests {
         let cfg = Config {
             listen: String::new(),
             state_dir: dir.path().to_path_buf(),
-            repo: "o/r".into(),
-            url: String::new(),
-            branch: "main".into(),
             secret: b"hook".to_vec(),
-            token: None,
+            app: None,
+            admins: vec!["Boss".into()],
             jobs: 1,
             public_url: Some("https://lstr.test".into()),
             oauth: Some(("client".into(), "shh".into())),
@@ -511,6 +803,7 @@ mod tests {
             cfg: Arc::new(cfg),
             queue: Queue::new(dir.path().to_path_buf()),
             db: Arc::new(Db::in_memory().unwrap()),
+            github: Arc::new(GitHub::new(None)),
         };
         Env { _dir: dir, state }
     }
@@ -518,11 +811,15 @@ mod tests {
     impl Env {
         /// Signs a user in, returning the session cookie and CSRF token.
         fn sign_in(&self, login: &str) -> (String, String) {
+            self.sign_in_as(7, login)
+        }
+
+        fn sign_in_as(&self, id: i64, login: &str) -> (String, String) {
             let profile = GitHubProfile {
-                id: 7,
+                id,
                 login: login.into(),
                 name: None,
-                avatar_url: "https://avatars.githubusercontent.com/u/7?v=4".into(),
+                avatar_url: format!("https://avatars.githubusercontent.com/u/{id}?v=4"),
             };
             let t = now() as i64;
             let user = self.state.db.upsert_github_user(&profile, t).unwrap();
@@ -565,6 +862,281 @@ mod tests {
                 .body(Body::from(form.to_string()))
                 .unwrap();
             self.send(req).await
+        }
+    }
+
+    impl Env {
+        /// Sends a webhook signed with the app's secret.
+        async fn hook(&self, event: &str, body: serde_json::Value) -> (StatusCode, String) {
+            use hmac::{Hmac, KeyInit, Mac};
+            let body = body.to_string();
+            let mut mac = Hmac::<sha2::Sha256>::new_from_slice(b"hook").unwrap();
+            mac.update(body.as_bytes());
+            let sig = format!("sha256={}", hex::encode(mac.finalize().into_bytes()));
+            let req = Request::post("/webhook")
+                .header("X-GitHub-Event", event)
+                .header("X-Hub-Signature-256", sig)
+                .body(Body::from(body))
+                .unwrap();
+            let (status, _, body) = self.send(req).await;
+            (status, body)
+        }
+    }
+
+    fn installed(sender_id: i64, sender: &str) -> serde_json::Value {
+        serde_json::json!({
+            "action": "created",
+            "installation": {"id": 10, "account": {"id": sender_id, "login": sender, "type": "User"}},
+            "sender": {"id": sender_id, "login": sender},
+            "repositories": [{"id": 1, "full_name": format!("{sender}/flake"), "private": false}],
+        })
+    }
+
+    fn pushed(owner: &str, branch: &str) -> serde_json::Value {
+        serde_json::json!({
+            "ref": format!("refs/heads/{branch}"), "before": "aaa", "after": "bbb",
+            "repository": {"id": 1, "full_name": format!("{owner}/flake"), "private": false, "default_branch": "main"},
+        })
+    }
+
+    #[tokio::test]
+    async fn repositories_need_approval() {
+        let e = env();
+        let (owner, owner_csrf) = e.sign_in_as(5, "me");
+        let (other, other_csrf) = e.sign_in_as(6, "stranger");
+        let (boss, boss_csrf) = e.sign_in_as(1, "boss");
+
+        // Installing the app adds the repository, pending
+        assert_eq!(
+            e.hook("installation", installed(5, "me")).await.0,
+            StatusCode::OK
+        );
+        let (status, body) = e.hook("push", pushed("me", "main")).await;
+        assert_eq!(
+            (status, body.trim()),
+            (StatusCode::OK, "repository not enabled")
+        );
+
+        // Only its owner and admins see it before approval
+        assert_eq!(
+            e.get("/repos/me/flake", None).await.0,
+            StatusCode::NOT_FOUND
+        );
+        assert_eq!(
+            e.get("/repos/me/flake", Some(&other)).await.0,
+            StatusCode::NOT_FOUND
+        );
+        let (status, _, body) = e.get("/repos/me/flake", Some(&owner)).await;
+        assert_eq!(status, StatusCode::OK);
+        assert!(body.contains("Waiting for an admin"));
+        assert!(!body.contains("value=\"approve\""), "owners can't approve");
+        assert!(
+            e.get("/account", Some(&owner))
+                .await
+                .2
+                .contains("href=\"/repos/me/flake\"")
+        );
+        assert!(!e.get("/repos", None).await.2.contains("me/flake"));
+
+        // The owner can't approve it, nor can strangers do anything
+        let (status, _, _) = e
+            .post(
+                "/repos/me/flake",
+                &owner,
+                &format!("csrf={owner_csrf}&action=approve"),
+            )
+            .await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        let (status, _, _) = e
+            .post(
+                "/repos/me/flake",
+                &other,
+                &format!("csrf={other_csrf}&action=pause"),
+            )
+            .await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+
+        // Admins (case-insensitive) see the admin page and approve it
+        assert_eq!(e.get("/admin", Some(&owner)).await.0, StatusCode::NOT_FOUND);
+        let (_, _, body) = e.get("/admin", Some(&boss)).await;
+        assert!(body.contains("Waiting for approval") && body.contains("me/flake"));
+        assert!(e.get("/", Some(&boss)).await.2.contains("href=\"/admin\""));
+        let (status, _, _) = e
+            .post("/repos/me/flake", &boss, "csrf=forged&action=approve")
+            .await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+        let (status, headers, _) = e
+            .post(
+                "/repos/me/flake",
+                &boss,
+                &format!("csrf={boss_csrf}&action=approve"),
+            )
+            .await;
+        assert_eq!(
+            (status, location(&headers)),
+            (StatusCode::SEE_OTHER, "/repos/me/flake")
+        );
+        assert!(e.get("/repos", None).await.2.contains("me/flake"));
+
+        // Now pushes to the default branch build, others don't
+        let (status, body) = e.hook("push", pushed("me", "main")).await;
+        assert_eq!(status, StatusCode::ACCEPTED, "{body}");
+        let job = e.state.queue.snapshot()[0].clone();
+        assert_eq!((job.repo_id, job.repo.as_str()), (1, "me/flake"));
+        assert_eq!(
+            e.hook("push", pushed("me", "dev")).await.1.trim(),
+            "other branch"
+        );
+
+        // The owner picks another branch
+        let (status, _, _) = e
+            .post(
+                "/repos/me/flake",
+                &owner,
+                &format!("csrf={owner_csrf}&action=branch&branch=..%2Fx"),
+            )
+            .await;
+        assert_eq!(status, StatusCode::BAD_REQUEST);
+        e.post(
+            "/repos/me/flake",
+            &owner,
+            &format!("csrf={owner_csrf}&action=branch&branch=dev"),
+        )
+        .await;
+        assert_eq!(
+            e.hook("push", pushed("me", "dev")).await.0,
+            StatusCode::ACCEPTED
+        );
+        assert_eq!(
+            e.hook("push", pushed("me", "main")).await.1.trim(),
+            "other branch"
+        );
+
+        // Paused repositories don't build
+        e.post(
+            "/repos/me/flake",
+            &owner,
+            &format!("csrf={owner_csrf}&action=pause"),
+        )
+        .await;
+        assert_eq!(
+            e.hook("push", pushed("me", "dev")).await.1.trim(),
+            "repository not enabled"
+        );
+        assert!(
+            e.get("/repos/me/flake", None)
+                .await
+                .2
+                .contains("Builds are paused")
+        );
+        e.post(
+            "/repos/me/flake",
+            &owner,
+            &format!("csrf={owner_csrf}&action=resume"),
+        )
+        .await;
+
+        // Renamed on GitHub: followed by id
+        let (status, _) = e.hook("push", pushed("me2", "dev")).await;
+        assert_eq!(status, StatusCode::ACCEPTED);
+        assert_eq!(e.get("/repos/me2/flake", None).await.0, StatusCode::OK);
+
+        // Removing needs the confirmation
+        e.post(
+            "/repos/me2/flake",
+            &owner,
+            &format!("csrf={owner_csrf}&action=remove"),
+        )
+        .await;
+        assert_eq!(e.get("/repos/me2/flake", None).await.0, StatusCode::OK);
+        let (status, headers, _) = e
+            .post(
+                "/repos/me2/flake",
+                &owner,
+                &format!("csrf={owner_csrf}&action=remove&confirm=yes"),
+            )
+            .await;
+        assert_eq!(
+            (status, location(&headers)),
+            (StatusCode::SEE_OTHER, "/account")
+        );
+        assert_eq!(
+            e.get("/repos/me2/flake", None).await.0,
+            StatusCode::NOT_FOUND
+        );
+        assert_eq!(
+            e.hook("push", pushed("me2", "dev")).await.1.trim(),
+            "unknown repository"
+        );
+    }
+
+    #[tokio::test]
+    async fn admins_repos_and_uninstalls() {
+        let e = env();
+        // An admin's own repositories skip the review
+        e.hook("installation", installed(1, "boss")).await;
+        assert_eq!(
+            e.hook("push", pushed("boss", "main")).await.0,
+            StatusCode::ACCEPTED
+        );
+
+        // Removing the app from the repository stops builds
+        let removed = serde_json::json!({
+            "action": "removed",
+            "installation": {"id": 10, "account": {"id": 1, "login": "boss"}},
+            "sender": {"id": 1, "login": "boss"},
+            "repositories_added": [],
+            "repositories_removed": [{"id": 1, "full_name": "boss/flake"}],
+        });
+        e.hook("installation_repositories", removed).await;
+        assert_eq!(
+            e.hook("push", pushed("boss", "main")).await.1.trim(),
+            "repository not enabled"
+        );
+        assert!(
+            e.get("/repos/boss/flake", None)
+                .await
+                .2
+                .contains("app was removed")
+        );
+
+        // Forks' PRs are never built
+        let pr = serde_json::json!({
+            "action": "opened",
+            "repository": {"id": 1, "full_name": "boss/flake"},
+            "pull_request": {"number": 1, "base": {"sha": "a"}, "head": {"sha": "b", "repo": {"id": 2, "full_name": "evil/flake"}}},
+        });
+        assert_eq!(e.hook("pull_request", pr).await.1.trim(), "ignored");
+
+        // Private repositories can't be approved
+        let mut private = installed(5, "me");
+        private["repositories"][0] =
+            serde_json::json!({"id": 3, "full_name": "me/secret", "private": true});
+        e.hook("installation", private).await;
+        let (boss, csrf) = e.sign_in_as(1, "boss");
+        assert!(
+            e.get("/repos/me/secret", Some(&boss))
+                .await
+                .2
+                .contains("Private repositories")
+        );
+        let (status, _, _) = e
+            .post(
+                "/repos/me/secret",
+                &boss,
+                &format!("csrf={csrf}&action=approve"),
+            )
+            .await;
+        assert_eq!(status, StatusCode::FORBIDDEN);
+    }
+
+    #[test]
+    fn branches() {
+        for ok in ["main", "release/1.0", "feat-x_y"] {
+            assert!(valid_branch(ok), "{ok}");
+        }
+        for bad in ["", "../x", "-x", "a b", "a//b", "x/", "<b>", "x.lock."] {
+            assert!(!valid_branch(bad), "{bad}");
         }
     }
 

@@ -100,27 +100,40 @@ enum Commands {
     },
     #[command(
         arg_required_else_help = true,
-        about = "Runs a CI server for GitHub webhooks",
+        about = "Runs the LSTR website, a CI for the repositories its GitHub App is installed on",
         after_help = "Builds changed targets of PRs and pushes, and reports commit statuses."
     )]
     Serve {
-        #[arg(long, help = "GitHub repository, as owner/name")]
-        repo: String,
-        #[arg(long, help = "Clone URL [default: https://github.com/<repo>.git]")]
-        url: Option<String>,
-        #[arg(long, default_value = "main", help = "Branch whose pushes are built")]
-        branch: String,
         #[arg(long, default_value = "127.0.0.1:8433", help = "Address to listen on")]
         listen: String,
-        #[arg(long, help = "Directory for the mirror, job state and logs")]
+        #[arg(long, help = "Directory for the database, mirrors, jobs and logs")]
         state_dir: PathBuf,
-        #[arg(long, help = "File containing the webhook secret")]
+        #[arg(long, help = "File containing the GitHub App's webhook secret")]
         webhook_secret_file: PathBuf,
         #[arg(
             long,
-            help = "File containing a GitHub token with commit statuses write access. Without it, statuses are only logged"
+            requires_all = ["github_app_key_file", "github_app_slug"],
+            help = "ID of the GitHub App. Without it, statuses are only logged"
         )]
-        token_file: Option<PathBuf>,
+        github_app_id: Option<u64>,
+        #[arg(
+            long,
+            requires = "github_app_id",
+            help = "File containing the GitHub App's private key (PEM)"
+        )]
+        github_app_key_file: Option<PathBuf>,
+        #[arg(
+            long,
+            requires = "github_app_id",
+            help = "The GitHub App's URL name, as in github.com/apps/<slug>"
+        )]
+        github_app_slug: Option<String>,
+        #[arg(
+            long = "admin",
+            value_name = "LOGIN",
+            help = "GitHub login of an admin, who approves repositories; repeatable"
+        )]
+        admins: Vec<String>,
         #[arg(long, default_value_t = 1, help = "Jobs to run in parallel")]
         jobs: usize,
         #[arg(
@@ -260,25 +273,30 @@ fn run(args: Cli) -> Result<()> {
             None,
         ),
         Commands::Serve {
-            repo,
-            url,
-            branch,
             listen,
             state_dir,
             webhook_secret_file,
-            token_file,
+            github_app_id,
+            github_app_key_file,
+            github_app_slug,
+            admins,
             jobs,
             public_url,
             github_client_id,
             github_client_secret_file,
         } => server::serve(server::Config {
-            url: url.unwrap_or_else(|| format!("https://github.com/{repo}.git")),
-            repo,
-            branch,
             listen,
             state_dir,
             secret: server::read_secret(&webhook_secret_file)?.into_bytes(),
-            token: token_file.map(|f| server::read_secret(&f)).transpose()?,
+            app: match (github_app_id, github_app_key_file, github_app_slug) {
+                (Some(id), Some(key), Some(slug)) => {
+                    let pem = std::fs::read(&key)
+                        .map_err(|err| anyhow!("Failed to read '{}': {err}", key.display()))?;
+                    Some(server::App::new(id, slug, &pem)?)
+                }
+                _ => None,
+            },
+            admins,
             jobs,
             public_url,
             oauth: match (github_client_id, github_client_secret_file) {

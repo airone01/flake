@@ -7,7 +7,7 @@ use rusqlite::{Connection, OptionalExtension as _, params};
 use sha2::{Digest as _, Sha256};
 
 /// Bump when adding a migration below.
-const SCHEMA_VERSION: i32 = 1;
+const SCHEMA_VERSION: i32 = 2;
 
 const MIGRATIONS: &[&str] = &[
     // 1: GitHub accounts and sessions
@@ -30,6 +30,26 @@ const MIGRATIONS: &[&str] = &[
     );
     CREATE INDEX sessions_user ON sessions (user_id);
     ",
+    // 2: repositories, added by installing the GitHub App on them
+    "
+    CREATE TABLE installations (
+        id          INTEGER PRIMARY KEY,
+        account     TEXT NOT NULL,
+        created     INTEGER NOT NULL
+    );
+    CREATE TABLE repos (
+        id              INTEGER PRIMARY KEY,
+        full_name       TEXT NOT NULL,
+        private         INTEGER NOT NULL,
+        installation_id INTEGER REFERENCES installations (id) ON DELETE SET NULL,
+        requested_by    INTEGER,
+        state           TEXT NOT NULL,
+        paused          INTEGER NOT NULL DEFAULT 0,
+        branch          TEXT,
+        created         INTEGER NOT NULL
+    );
+    CREATE INDEX repos_requested_by ON repos (requested_by);
+    ",
 ];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -51,6 +71,70 @@ pub struct GitHubProfile {
     pub login: String,
     pub name: Option<String>,
     pub avatar_url: String,
+}
+
+/// Whether LSTR builds a repository. Building runs its owner's Nix code,
+/// so an admin approves each one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RepoState {
+    Pending,
+    Approved,
+    Rejected,
+}
+
+impl RepoState {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            RepoState::Pending => "pending",
+            RepoState::Approved => "approved",
+            RepoState::Rejected => "rejected",
+        }
+    }
+
+    fn parse(s: &str) -> Self {
+        match s {
+            "approved" => RepoState::Approved,
+            "rejected" => RepoState::Rejected,
+            _ => RepoState::Pending,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Repo {
+    /// GitHub's id, which survives renames
+    pub id: i64,
+    /// `owner/name`
+    pub full_name: String,
+    pub private: bool,
+    /// `None` once the app is uninstalled from it
+    pub installation_id: Option<i64>,
+    /// GitHub id of whoever installed the app on it, who can manage it
+    pub requested_by: Option<i64>,
+    pub state: RepoState,
+    pub paused: bool,
+    /// Branch whose pushes are built, `None` for the default branch
+    pub branch: Option<String>,
+    pub created: i64,
+}
+
+impl Repo {
+    /// Whether webhooks for it start jobs.
+    pub fn builds(&self) -> bool {
+        self.state == RepoState::Approved
+            && !self.paused
+            && !self.private
+            && self.installation_id.is_some()
+    }
+}
+
+/// A repository as GitHub describes it in webhooks.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+pub struct RepoInfo {
+    pub id: i64,
+    pub full_name: String,
+    #[serde(default)]
+    pub private: bool,
 }
 
 /// A session as given to the browser. Only its hash is stored.
@@ -185,11 +269,178 @@ impl Db {
         Ok(())
     }
 
+    pub fn upsert_installation(&self, id: i64, account: &str, now: i64) -> Result<()> {
+        self.conn().execute(
+            "INSERT INTO installations (id, account, created) VALUES (?1, ?2, ?3)
+             ON CONFLICT (id) DO UPDATE SET account = excluded.account",
+            params![id, account, now],
+        )?;
+        Ok(())
+    }
+
+    /// Forgets an installation. Its repositories stay, without one.
+    pub fn delete_installation(&self, id: i64) -> Result<()> {
+        self.conn()
+            .execute("DELETE FROM installations WHERE id = ?1", [id])?;
+        Ok(())
+    }
+
+    pub fn installation_ids(&self) -> Result<Vec<i64>> {
+        let conn = self.conn();
+        let mut stmt = conn.prepare("SELECT id FROM installations")?;
+        let ids = stmt
+            .query_map([], |r| r.get(0))?
+            .collect::<Result<_, _>>()?;
+        Ok(ids)
+    }
+
+    /// Records that the app was installed on a repository. A new one waits
+    /// for approval, unless `approve`; a known one keeps its state and
+    /// settings, so removing and adding it back doesn't skip the review.
+    pub fn add_repo(
+        &self,
+        info: &RepoInfo,
+        installation: i64,
+        requested_by: Option<i64>,
+        approve: bool,
+        now: i64,
+    ) -> Result<Repo> {
+        let state = if approve {
+            RepoState::Approved
+        } else {
+            RepoState::Pending
+        };
+        let conn = self.conn();
+        conn.execute(
+            "INSERT INTO repos (id, full_name, private, installation_id, requested_by, state, created)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+             ON CONFLICT (id) DO UPDATE SET
+                full_name = excluded.full_name, private = excluded.private,
+                installation_id = excluded.installation_id,
+                requested_by = coalesce(repos.requested_by, excluded.requested_by)",
+            params![
+                info.id,
+                info.full_name,
+                info.private,
+                installation,
+                requested_by,
+                state.as_str(),
+                now
+            ],
+        )?;
+        Ok(conn.query_row(
+            &format!("SELECT {REPO_COLUMNS} FROM repos WHERE id = ?1"),
+            [info.id],
+            row_to_repo,
+        )?)
+    }
+
+    /// The app was removed from these repositories: they stop building.
+    pub fn detach_repos(&self, ids: &[i64]) -> Result<()> {
+        let conn = self.conn();
+        for id in ids {
+            conn.execute(
+                "UPDATE repos SET installation_id = NULL WHERE id = ?1",
+                [id],
+            )?;
+        }
+        Ok(())
+    }
+
+    /// Follows renames and visibility changes seen in webhooks.
+    pub fn refresh_repo(&self, info: &RepoInfo) -> Result<()> {
+        self.conn().execute(
+            "UPDATE repos SET full_name = ?2, private = ?3 WHERE id = ?1",
+            params![info.id, info.full_name, info.private],
+        )?;
+        Ok(())
+    }
+
+    pub fn repo(&self, id: i64) -> Result<Option<Repo>> {
+        Ok(self
+            .conn()
+            .query_row(
+                &format!("SELECT {REPO_COLUMNS} FROM repos WHERE id = ?1"),
+                [id],
+                row_to_repo,
+            )
+            .optional()?)
+    }
+
+    /// GitHub names are case-insensitive.
+    pub fn repo_by_name(&self, full_name: &str) -> Result<Option<Repo>> {
+        Ok(self
+            .conn()
+            .query_row(
+                &format!("SELECT {REPO_COLUMNS} FROM repos WHERE full_name = ?1 COLLATE NOCASE"),
+                [full_name],
+                row_to_repo,
+            )
+            .optional()?)
+    }
+
+    /// Every repository, by name.
+    pub fn repos(&self) -> Result<Vec<Repo>> {
+        let conn = self.conn();
+        let mut stmt = conn.prepare(&format!(
+            "SELECT {REPO_COLUMNS} FROM repos ORDER BY full_name COLLATE NOCASE"
+        ))?;
+        let repos = stmt.query_map([], row_to_repo)?.collect::<Result<_, _>>()?;
+        Ok(repos)
+    }
+
+    pub fn set_repo_state(&self, id: i64, state: RepoState) -> Result<()> {
+        self.conn().execute(
+            "UPDATE repos SET state = ?2 WHERE id = ?1",
+            params![id, state.as_str()],
+        )?;
+        Ok(())
+    }
+
+    pub fn set_repo_paused(&self, id: i64, paused: bool) -> Result<()> {
+        self.conn().execute(
+            "UPDATE repos SET paused = ?2 WHERE id = ?1",
+            params![id, paused],
+        )?;
+        Ok(())
+    }
+
+    pub fn set_repo_branch(&self, id: i64, branch: Option<&str>) -> Result<()> {
+        self.conn().execute(
+            "UPDATE repos SET branch = ?2 WHERE id = ?1",
+            params![id, branch],
+        )?;
+        Ok(())
+    }
+
+    pub fn delete_repo(&self, id: i64) -> Result<()> {
+        self.conn()
+            .execute("DELETE FROM repos WHERE id = ?1", [id])?;
+        Ok(())
+    }
+
     pub fn purge_expired_sessions(&self, now: i64) -> Result<usize> {
         Ok(self
             .conn()
             .execute("DELETE FROM sessions WHERE expires <= ?1", [now])?)
     }
+}
+
+const REPO_COLUMNS: &str =
+    "id, full_name, private, installation_id, requested_by, state, paused, branch, created";
+
+fn row_to_repo(r: &rusqlite::Row) -> rusqlite::Result<Repo> {
+    Ok(Repo {
+        id: r.get(0)?,
+        full_name: r.get(1)?,
+        private: r.get(2)?,
+        installation_id: r.get(3)?,
+        requested_by: r.get(4)?,
+        state: RepoState::parse(&r.get::<_, String>(5)?),
+        paused: r.get(6)?,
+        branch: r.get(7)?,
+        created: r.get(8)?,
+    })
 }
 
 fn row_to_user(r: &rusqlite::Row) -> rusqlite::Result<User> {
@@ -261,6 +512,69 @@ mod tests {
             .unwrap();
         assert_ne!(stored, s.token);
         assert_eq!(stored, hash_token(&s.token));
+    }
+
+    fn info(id: i64, name: &str) -> RepoInfo {
+        RepoInfo {
+            id,
+            full_name: name.into(),
+            private: false,
+        }
+    }
+
+    #[test]
+    fn repos() {
+        let db = Db::in_memory().unwrap();
+        db.upsert_installation(10, "me", 0).unwrap();
+
+        let r = db
+            .add_repo(&info(1, "me/a"), 10, Some(7), false, 0)
+            .unwrap();
+        assert_eq!(
+            (r.state, r.installation_id, r.requested_by),
+            (RepoState::Pending, Some(10), Some(7))
+        );
+        assert!(!r.builds());
+        db.set_repo_state(1, RepoState::Approved).unwrap();
+        db.set_repo_branch(1, Some("dev")).unwrap();
+        assert!(db.repo(1).unwrap().unwrap().builds());
+
+        // Renamed on GitHub; looked up case-insensitively
+        db.refresh_repo(&info(1, "me/b")).unwrap();
+        assert_eq!(db.repo_by_name("ME/B").unwrap().unwrap().id, 1);
+
+        // Removing the app keeps the repo, adding it back keeps its settings
+        db.detach_repos(&[1]).unwrap();
+        assert_eq!(db.repo(1).unwrap().unwrap().installation_id, None);
+        db.upsert_installation(11, "me", 0).unwrap();
+        let back = db
+            .add_repo(&info(1, "me/b"), 11, Some(99), false, 0)
+            .unwrap();
+        assert_eq!(back.state, RepoState::Approved);
+        assert_eq!(back.branch.as_deref(), Some("dev"));
+        assert_eq!(back.requested_by, Some(7), "first requester stays");
+
+        // Uninstalling detaches through the foreign key
+        db.delete_installation(11).unwrap();
+        assert_eq!(db.repo(1).unwrap().unwrap().installation_id, None);
+        assert_eq!(db.installation_ids().unwrap(), vec![10]);
+
+        // Private repos never build, admins' repos start approved
+        let mut private = info(2, "me/secret");
+        private.private = true;
+        let p = db.add_repo(&private, 10, Some(7), true, 0).unwrap();
+        assert_eq!(p.state, RepoState::Approved);
+        assert!(!p.builds());
+
+        db.set_repo_paused(1, true).unwrap();
+        db.upsert_installation(11, "me", 0).unwrap();
+        db.add_repo(&info(1, "me/b"), 11, Some(7), false, 0)
+            .unwrap();
+        assert!(!db.repo(1).unwrap().unwrap().builds(), "paused");
+
+        assert_eq!(db.repos().unwrap().len(), 2);
+        db.delete_repo(1).unwrap();
+        assert!(db.repo(1).unwrap().is_none());
     }
 
     #[test]

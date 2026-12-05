@@ -4,13 +4,12 @@ use std::fmt::Write as _;
 
 use super::{
     auth::Viewer,
-    db::User,
+    db::{Repo, RepoState, User},
     queue::{Job, JobState, TargetState, now},
 };
 
-/// What every page needs: the repository and who's looking.
+/// What every page needs: who's looking.
 pub struct Layout<'a> {
-    pub repo: &'a str,
     pub viewer: &'a Viewer,
 }
 
@@ -33,6 +32,7 @@ body {
 header { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap;
   border-bottom: 1px solid var(--line); margin-bottom: 1rem; }
 header .menu { margin-left: auto; }
+header nav { display: flex; gap: 1rem; }
 header h1 { font-size: 1.25rem; margin: 0.5rem 0; }
 header h1 a { color: var(--fg); text-decoration: none; }
 a { color: var(--link); }
@@ -52,7 +52,8 @@ dd { margin: 0; }
 .success, .unchanged { color: var(--ok); }
 .failure, .error, .interrupted { color: var(--bad); }
 .running, .building, .queued, .pending { color: var(--run); }
-.superseded { color: var(--muted); }
+.superseded, .paused, .uninstalled, .rejected, .private { color: var(--muted); }
+.active { color: var(--ok); }
 .unchanged { font-weight: normal; }
 .avatar { border-radius: 50%; vertical-align: middle; }
 .menu { position: relative; }
@@ -74,6 +75,10 @@ dd { margin: 0; }
 .profile { display: flex; gap: 1rem; align-items: center; }
 .profile p { margin: 0; }
 form.inline { display: inline; }
+.actions { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; margin: 0.5rem 0; }
+.actions form { margin: 0; }
+input[type=text] { font: inherit; padding: 0.35rem 0.5rem; border: 1px solid var(--line);
+  background: var(--bg); color: var(--fg); }
 "#;
 
 /// Escapes text for HTML content and attribute values.
@@ -102,12 +107,17 @@ fn user_menu(viewer: &Viewer) -> String {
 <p class="who">Signed in as <strong>{login}</strong></p>
 <hr>
 <a href="/account">Account</a>
-<form method="post" action="/logout"><input type="hidden" name="csrf" value="{csrf}"><button type="submit">Log out</button></form>
+{admin}<form method="post" action="/logout"><input type="hidden" name="csrf" value="{csrf}"><button type="submit">Log out</button></form>
 </div>
 </details>"#,
             avatar = escape(&avatar(&user.avatar_url, 48)),
             login = escape(&user.login),
             csrf = escape(csrf),
+            admin = if viewer.admin {
+                "<a href=\"/admin\">Admin</a>\n"
+            } else {
+                ""
+            },
         ),
         _ if viewer.login_enabled => r#"<details class="menu">
 <summary>Sign in</summary>
@@ -149,7 +159,7 @@ fn page(title: &str, layout: &Layout, refresh: bool, body: &str) -> String {
 <body>
 <header>
 <h1><a href="/">LSTR</a></h1>
-<span class="muted">CI for <a href="https://github.com/{repo}">{repo}</a></span>
+<nav><a href="/">Jobs</a><a href="/repos">Repositories</a></nav>
 {menu}
 </header>
 <main>
@@ -159,7 +169,6 @@ fn page(title: &str, layout: &Layout, refresh: bool, body: &str) -> String {
 </html>
 "#,
         title = escape(title),
-        repo = escape(layout.repo),
         menu = user_menu(layout.viewer),
     )
 }
@@ -236,6 +245,9 @@ fn short(sha: &str) -> &str {
 }
 
 fn commit_link(repo: &str, sha: &str) -> String {
+    if repo.is_empty() {
+        return format!("<code>{}</code>", escape(short(sha)));
+    }
     format!(
         r#"<a href="https://github.com/{}/commit/{}"><code>{}</code></a>"#,
         escape(repo),
@@ -246,6 +258,7 @@ fn commit_link(repo: &str, sha: &str) -> String {
 
 fn source(repo: &str, job: &Job) -> String {
     match job.pr {
+        Some(pr) if repo.is_empty() => format!("PR #{pr}"),
         Some(pr) => format!(
             r#"<a href="https://github.com/{}/pull/{pr}">PR #{pr}</a>"#,
             escape(repo)
@@ -274,46 +287,64 @@ fn summary(job: &Job) -> String {
     .join(" · ")
 }
 
-pub fn index(layout: &Layout, jobs: &[Job]) -> String {
-    let repo = layout.repo;
-    let mut body = String::from("<h2>Jobs</h2>\n");
-    if jobs.is_empty() {
-        body.push_str(
-            r#"<p class="muted">No jobs yet. They appear here when GitHub sends a webhook.</p>"#,
-        );
-        return page("LSTR", layout, false, &body);
+/// LSTR's page for a repository.
+fn repo_link(name: &str) -> String {
+    if name.is_empty() {
+        return r#"<span class="muted">—</span>"#.into();
     }
+    format!(r#"<a href="/repos/{name}">{name}</a>"#, name = escape(name))
+}
 
-    body.push_str(
-        "<div class=\"table-wrap\"><table>\n<thead><tr><th>Job</th><th>State</th><th>Source</th>\
+/// A table of jobs, with their repository unless they're all from one.
+fn jobs_table(jobs: &[Job], with_repo: bool) -> String {
+    let mut out = format!(
+        "<div class=\"table-wrap\"><table>\n<thead><tr><th>Job</th>{}<th>State</th><th>Source</th>\
          <th>Commit</th><th>Targets</th><th>Started</th><th>Took</th></tr></thead>\n<tbody>\n",
+        if with_repo { "<th>Repository</th>" } else { "" }
     );
     for job in jobs {
+        let repo = if with_repo {
+            format!("<td>{}</td>", repo_link(&job.repo))
+        } else {
+            String::new()
+        };
         let _ = writeln!(
-            body,
-            r#"<tr><td><a href="/jobs/{id}">#{id}</a></td><td>{state}</td><td>{source}</td><td>{commit}</td><td>{summary}</td><td>{created}</td><td>{took}</td></tr>"#,
+            out,
+            r#"<tr><td><a href="/jobs/{id}">#{id}</a></td>{repo}<td>{state}</td><td>{source}</td><td>{commit}</td><td>{summary}</td><td>{created}</td><td>{took}</td></tr>"#,
             id = job.id,
             state = badge(state_label(job.state)),
-            source = source(repo, job),
-            commit = commit_link(repo, &job.head),
+            source = source(&job.repo, job),
+            commit = commit_link(&job.repo, &job.head),
             summary = escape(&summary(job)),
             created = datetime(job.started.unwrap_or(job.created)),
             took = escape(&job_duration(job)),
         );
     }
-    body.push_str("</tbody>\n</table></div>\n");
+    out.push_str("</tbody>\n</table></div>\n");
+    out
+}
 
+pub fn index(layout: &Layout, jobs: &[Job]) -> String {
+    let mut body = String::from("<h2>Jobs</h2>\n");
+    if jobs.is_empty() {
+        body.push_str(
+            r#"<p class="muted">No jobs yet. They appear here when GitHub sends a webhook for one of the <a href="/repos">repositories</a>.</p>"#,
+        );
+        return page("LSTR", layout, false, &body);
+    }
+    body.push_str(&jobs_table(jobs, true));
     let active = jobs.iter().any(|j| j.state.is_active());
     page("LSTR", layout, active, &body)
 }
 
 pub fn job(layout: &Layout, job: &Job) -> String {
-    let repo = layout.repo;
+    let repo = job.repo.as_str();
     let mut body = String::new();
     let _ = write!(
         body,
         r#"<h2>Job #{id} {state}</h2>
 <dl>
+<dt>Repository</dt><dd>{repo_link}</dd>
 <dt>Source</dt><dd>{source}</dd>
 <dt>Base</dt><dd>{base}</dd>
 <dt>Head</dt><dd>{head}</dd>
@@ -321,6 +352,7 @@ pub fn job(layout: &Layout, job: &Job) -> String {
 "#,
         id = job.id,
         state = badge(state_label(job.state)),
+        repo_link = repo_link(repo),
         source = source(repo, job),
         base = commit_link(repo, &job.base),
         head = commit_link(repo, &job.head),
@@ -439,7 +471,14 @@ pub fn login(layout: &Layout, register: bool, next: &str) -> String {
     page(&format!("{title} · LSTR"), layout, false, &body)
 }
 
-pub fn account(layout: &Layout, user: &User, csrf: &str, sessions: i64) -> String {
+pub fn account(
+    layout: &Layout,
+    user: &User,
+    csrf: &str,
+    sessions: i64,
+    repos: &[Repo],
+    install_url: Option<&str>,
+) -> String {
     let name = user.name.as_deref().unwrap_or(&user.login);
     let body = format!(
         r#"<h2>Account</h2>
@@ -459,6 +498,8 @@ pub fn account(layout: &Layout, user: &User, csrf: &str, sessions: i64) -> Strin
 </dl>
 <p class="muted">Your name and picture come from GitHub and update each time you sign in.</p>
 
+<h2>Your repositories</h2>
+{repos}
 <h2>Sessions</h2>
 <form method="post" action="/account/sessions/revoke">
 <input type="hidden" name="csrf" value="{csrf}">
@@ -479,8 +520,228 @@ pub fn account(layout: &Layout, user: &User, csrf: &str, sessions: i64) -> Strin
         last_login = datetime(user.last_login.max(0) as u64),
         devices = if sessions == 1 { "device" } else { "devices" },
         csrf = escape(csrf),
+        repos = if repos.is_empty() {
+            format!(
+                r#"<p class="muted">None yet.</p>
+{}"#,
+                add_repo(install_url)
+            )
+        } else {
+            format!("{}\n{}", repos_table(repos), add_repo(install_url))
+        },
     );
     page("Account · LSTR", layout, false, &body)
+}
+
+/// What a repository's state means for its builds.
+fn repo_status(repo: &Repo) -> (&'static str, &'static str) {
+    if repo.private {
+        ("private", "Private repositories aren't supported yet")
+    } else if repo.state == RepoState::Pending {
+        ("pending", "Waiting for an admin's approval")
+    } else if repo.state == RepoState::Rejected {
+        ("rejected", "An admin declined to build it")
+    } else if repo.installation_id.is_none() {
+        ("uninstalled", "The LSTR app was removed from it on GitHub")
+    } else if repo.paused {
+        ("paused", "Builds are paused")
+    } else {
+        ("active", "Pushes and pull requests are built")
+    }
+}
+
+fn repos_table(repos: &[Repo]) -> String {
+    let mut out = String::from(
+        "<div class=\"table-wrap\"><table>\n<thead><tr><th>Repository</th><th>State</th><th>Branch</th></tr></thead>\n<tbody>\n",
+    );
+    for repo in repos {
+        let (label, _) = repo_status(repo);
+        let _ = writeln!(
+            out,
+            "<tr><td>{}</td><td>{}</td><td>{}</td></tr>",
+            repo_link(&repo.full_name),
+            badge(label),
+            branch_label(repo)
+        );
+    }
+    out.push_str("</tbody>\n</table></div>\n");
+    out
+}
+
+fn branch_label(repo: &Repo) -> String {
+    match &repo.branch {
+        Some(b) => format!("<code>{}</code>", escape(b)),
+        None => r#"<span class="muted">default</span>"#.into(),
+    }
+}
+
+/// How to add a repository: install the GitHub App on it.
+fn add_repo(install_url: Option<&str>) -> String {
+    match install_url {
+        Some(url) => format!(
+            r#"<p><a class="button" href="{}">Add a repository</a></p>
+<p class="muted">Install the LSTR app on GitHub and pick your repositories. Each one waits for an admin's approval before its first build.</p>"#,
+            escape(url)
+        ),
+        None => {
+            r#"<p class="muted">Adding repositories isn't set up on this LSTR instance.</p>"#.into()
+        }
+    }
+}
+
+/// Repositories LSTR builds, for everyone.
+pub fn repos(layout: &Layout, repos: &[Repo], install_url: Option<&str>) -> String {
+    let active: Vec<_> = repos
+        .iter()
+        .filter(|r| r.state == RepoState::Approved && !r.private)
+        .cloned()
+        .collect();
+    let mut body = String::from("<h2>Repositories</h2>\n");
+    if active.is_empty() {
+        body.push_str(r#"<p class="muted">No repositories yet.</p>"#);
+    } else {
+        body.push_str(&repos_table(&active));
+    }
+    body.push_str("<h2>Add yours</h2>\n<p>LSTR builds the NixOS configurations and packages of Nix flakes that changed in each push and pull request, and reports them as commit statuses.</p>\n");
+    body.push_str(&add_repo(install_url));
+    page("Repositories · LSTR", layout, false, &body)
+}
+
+/// What the viewer may do on a repository's page.
+pub struct RepoControls<'a> {
+    pub csrf: &'a str,
+    /// Approve and reject
+    pub admin: bool,
+}
+
+fn action_button(repo: &Repo, csrf: &str, action: &str, label: &str, class: &str) -> String {
+    format!(
+        r#"<form method="post" action="/repos/{name}"><input type="hidden" name="csrf" value="{csrf}"><input type="hidden" name="action" value="{action}"><button class="button {class}" type="submit">{label}</button></form>"#,
+        name = escape(&repo.full_name),
+        csrf = escape(csrf),
+    )
+}
+
+pub fn repo(layout: &Layout, repo: &Repo, jobs: &[Job], controls: Option<&RepoControls>) -> String {
+    let (label, explanation) = repo_status(repo);
+    let mut body = format!(
+        r#"<h2>{name} {state}</h2>
+<p class="muted">{explanation}.</p>
+<dl>
+<dt>On GitHub</dt><dd><a href="https://github.com/{name}">github.com/{name}</a></dd>
+<dt>Pushes built on</dt><dd>{branch}</dd>
+<dt>Added</dt><dd>{created}</dd>
+</dl>
+"#,
+        name = escape(&repo.full_name),
+        state = badge(label),
+        branch = branch_label(repo),
+        created = datetime(repo.created.max(0) as u64),
+    );
+
+    if let Some(c) = controls {
+        body.push_str("<h2>Settings</h2>\n");
+        if c.admin && !repo.private && repo.state != RepoState::Approved {
+            let _ = writeln!(
+                body,
+                r#"<p>Building runs this repository's Nix code on LSTR's machines. Only approve repositories you trust.</p>
+<div class="actions">{}{}</div>"#,
+                action_button(repo, c.csrf, "approve", "Approve", ""),
+                if repo.state == RepoState::Pending {
+                    action_button(repo, c.csrf, "reject", "Reject", "danger")
+                } else {
+                    String::new()
+                },
+            );
+        }
+        let _ = writeln!(
+            body,
+            r#"<form method="post" action="/repos/{name}">
+<input type="hidden" name="csrf" value="{csrf}">
+<input type="hidden" name="action" value="branch">
+<p><label>Branch whose pushes are built <input type="text" name="branch" value="{branch}" placeholder="default branch" maxlength="255"></label>
+<button class="button" type="submit">Save</button></p>
+</form>"#,
+            name = escape(&repo.full_name),
+            csrf = escape(c.csrf),
+            branch = escape(repo.branch.as_deref().unwrap_or_default()),
+        );
+        let mut actions = String::new();
+        if repo.state == RepoState::Approved {
+            actions.push_str(&if repo.paused {
+                action_button(repo, c.csrf, "resume", "Resume builds", "")
+            } else {
+                action_button(repo, c.csrf, "pause", "Pause builds", "")
+            });
+        }
+        if c.admin && repo.state == RepoState::Approved {
+            actions.push_str(&action_button(
+                repo,
+                c.csrf,
+                "reject",
+                "Revoke approval",
+                "danger",
+            ));
+        }
+        if !actions.is_empty() {
+            let _ = writeln!(body, r#"<div class="actions">{actions}</div>"#);
+        }
+        let _ = writeln!(
+            body,
+            r#"<h2>Remove</h2>
+<p>LSTR forgets this repository; its past jobs stay. To stop GitHub from sending it again, also remove it from the LSTR app's installation on GitHub.</p>
+<form method="post" action="/repos/{name}">
+<input type="hidden" name="csrf" value="{csrf}">
+<input type="hidden" name="action" value="remove">
+<p><label><input type="checkbox" name="confirm" value="yes" required> Sure, remove {name}</label></p>
+<button class="button danger" type="submit">Remove repository</button>
+</form>"#,
+            name = escape(&repo.full_name),
+            csrf = escape(c.csrf),
+        );
+    }
+
+    body.push_str("<h2>Jobs</h2>\n");
+    if jobs.is_empty() {
+        body.push_str(r#"<p class="muted">No jobs yet.</p>"#);
+    } else {
+        body.push_str(&jobs_table(jobs, false));
+    }
+    let active = jobs.iter().any(|j| j.state.is_active());
+    page(&format!("{} · LSTR", repo.full_name), layout, active, &body)
+}
+
+/// Repositories waiting for approval, and all the others.
+pub fn admin(layout: &Layout, repos: &[Repo], csrf: &str, app: bool) -> String {
+    let pending: Vec<_> = repos
+        .iter()
+        .filter(|r| r.state == RepoState::Pending && !r.private)
+        .cloned()
+        .collect();
+    let mut body = String::from("<h2>Waiting for approval</h2>\n");
+    if pending.is_empty() {
+        body.push_str(r#"<p class="muted">Nothing to review.</p>"#);
+    } else {
+        body.push_str(r#"<p>Building runs a repository's Nix code on LSTR's machines. Open each one to review and approve it.</p>"#);
+        body.push_str(&repos_table(&pending));
+    }
+    body.push_str("\n<h2>All repositories</h2>\n");
+    if repos.is_empty() {
+        body.push_str(r#"<p class="muted">None yet.</p>"#);
+    } else {
+        body.push_str(&repos_table(repos));
+    }
+    if app {
+        let _ = write!(
+            body,
+            r#"
+<h2>GitHub</h2>
+<p>LSTR follows installations through webhooks. If it missed some, e.g. while it was down, sync them.</p>
+<form method="post" action="/admin/sync"><input type="hidden" name="csrf" value="{}"><button class="button" type="submit">Sync installations</button></form>"#,
+            escape(csrf)
+        );
+    }
+    page("Admin · LSTR", layout, false, &body)
 }
 
 #[cfg(test)]
@@ -512,6 +773,8 @@ mod tests {
     fn job_page_escapes_and_links() {
         let job = Job {
             id: 42,
+            repo_id: 1,
+            repo: "airone01/flake".into(),
             pr: Some(7),
             base: "a".repeat(40),
             head: "b".repeat(40),
@@ -528,10 +791,7 @@ mod tests {
             }],
         };
         let viewer = Viewer::default();
-        let layout = Layout {
-            repo: "airone01/flake",
-            viewer: &viewer,
-        };
+        let layout = Layout { viewer: &viewer };
         let html = super::job(&layout, &job);
         assert!(html.starts_with("<!doctype html>"));
         assert!(html.contains("&lt;script&gt;") && !html.contains("<script>"));
@@ -539,6 +799,7 @@ mod tests {
         assert!(html.contains(r#"href="/jobs/42/packages_x86_64-linux_lstr.log""#));
         assert!(html.contains("<dd>1m 0s</dd>"));
         assert!(html.contains(r#"<a href="/jobs/43">#43</a>"#));
+        assert!(html.contains(r#"<a href="/repos/airone01/flake">airone01/flake</a>"#));
         // finished jobs don't auto-refresh
         assert!(!html.contains("http-equiv"));
     }
