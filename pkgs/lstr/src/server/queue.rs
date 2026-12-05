@@ -10,11 +10,11 @@ use std::{
 };
 
 use log::warn;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use super::webhook::Request;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum JobState {
     Queued,
@@ -25,7 +25,13 @@ pub enum JobState {
     Superseded,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+impl JobState {
+    pub fn is_active(self) -> bool {
+        matches!(self, JobState::Queued | JobState::Running)
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum TargetState {
     Pending,
@@ -35,21 +41,26 @@ pub enum TargetState {
     Failure,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct TargetStatus {
     pub id: String,
     pub state: TargetState,
     pub log: Option<String>,
 }
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Job {
     pub id: u64,
     pub pr: Option<u64>,
     pub base: String,
     pub head: String,
     pub state: JobState,
+    /// Unix seconds
     pub created: u64,
+    #[serde(default)]
+    pub started: Option<u64>,
+    #[serde(default)]
+    pub finished: Option<u64>,
     pub message: Option<String>,
     pub targets: Vec<TargetStatus>,
 }
@@ -65,7 +76,33 @@ pub struct Queue {
 
 const KEEP_JOBS: usize = 100;
 
-fn now() -> u64 {
+/// Reads the most recent saved jobs, oldest first. Jobs that were queued or
+/// running when lstr stopped are marked as errors: nothing will finish them.
+fn load_jobs(state_dir: &std::path::Path) -> VecDeque<Job> {
+    let Ok(entries) = fs::read_dir(state_dir.join("jobs")) else {
+        return VecDeque::new();
+    };
+    let mut jobs: Vec<Job> = entries
+        .filter_map(|e| {
+            let data = fs::read(e.ok()?.path().join("job.json")).ok()?;
+            serde_json::from_slice(&data).ok()
+        })
+        .collect();
+    jobs.sort_by_key(|j| j.id);
+    let skip = jobs.len().saturating_sub(KEEP_JOBS);
+    jobs.into_iter()
+        .skip(skip)
+        .map(|mut j| {
+            if j.state.is_active() {
+                j.state = JobState::Error;
+                j.message = Some("Interrupted: lstr restarted".into());
+            }
+            j
+        })
+        .collect()
+}
+
+pub fn now() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_secs())
@@ -75,7 +112,6 @@ fn now() -> u64 {
 impl Queue {
     pub fn new(state_dir: PathBuf) -> Arc<Self> {
         Arc::new(Self {
-            jobs: Mutex::new(VecDeque::new()),
             pending: Mutex::new(VecDeque::new()),
             wake: Condvar::new(),
             // Millisecond start time keeps ids unique across restarts
@@ -85,8 +121,13 @@ impl Queue {
                     .map(|d| d.as_millis() as u64)
                     .unwrap_or_default(),
             ),
+            jobs: Mutex::new(load_jobs(&state_dir)),
             state_dir,
         })
+    }
+
+    pub fn get(&self, id: u64) -> Option<Job> {
+        self.jobs.lock().unwrap().iter().find(|j| j.id == id).cloned()
     }
 
     pub fn job_dir(&self, id: u64) -> PathBuf {
@@ -103,6 +144,8 @@ impl Queue {
             head: req.head,
             state: JobState::Queued,
             created: now(),
+            started: None,
+            finished: None,
             message: None,
             targets: Vec::new(),
         };
@@ -142,6 +185,7 @@ impl Queue {
             let started = self.update(id, |job| {
                 if job.state == JobState::Queued {
                     job.state = JobState::Running;
+                    job.started = Some(now());
                 }
             });
             if let Some(job) = started.filter(|j| j.state == JobState::Running) {
