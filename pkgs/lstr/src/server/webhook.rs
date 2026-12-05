@@ -1,14 +1,51 @@
-use anyhow::{Context as _, Result, bail};
+use anyhow::{Context as _, Result};
 use hmac::{Hmac, KeyInit, Mac};
+use serde::Deserialize;
 use serde_json::Value;
 use sha2::Sha256;
 
-/// What a webhook asks lstr to check.
+use super::{db::RepoInfo, github::Installation};
+
+/// What a webhook asks LSTR to check.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Request {
+    /// GitHub's repository id
+    pub repo_id: i64,
+    /// `owner/name`
+    pub repo: String,
     pub pr: Option<u64>,
     pub base: String,
     pub head: String,
+}
+
+/// What a webhook means for LSTR.
+#[derive(Debug)]
+pub enum Event {
+    /// Valid, but nothing to do (ping, closed PRs, forks...)
+    Ignored,
+    /// The app was installed on these repositories, by `sender`
+    Added {
+        installation: Installation,
+        repos: Vec<RepoInfo>,
+        sender: Sender,
+    },
+    /// The app was removed from these repositories
+    Removed { repos: Vec<i64> },
+    /// The app was uninstalled or suspended
+    Uninstalled { installation: i64 },
+    /// Something to build, if the repository is enabled
+    Build {
+        repo: RepoInfo,
+        /// For pushes: the pushed branch and the repository's default branch
+        push: Option<(String, String)>,
+        request: Request,
+    },
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct Sender {
+    pub id: i64,
+    pub login: String,
 }
 
 /// Checks GitHub's `X-Hub-Signature-256: sha256=<hex>` against the body,
@@ -33,61 +70,100 @@ fn str_at<'a>(v: &'a Value, ptr: &str) -> Result<&'a str> {
         .with_context(|| format!("Missing '{ptr}' in payload"))
 }
 
-/// Turns a webhook into a job request. `Ok(None)` means "valid, but nothing
-/// to do" (ping, other branches, closed PRs, forks...).
-pub fn parse(event: &str, body: &[u8], repo: &str, branch: &str) -> Result<Option<Request>> {
+fn field<T: serde::de::DeserializeOwned>(v: &Value, ptr: &str) -> Result<T> {
+    let v = v
+        .pointer(ptr)
+        .with_context(|| format!("Missing '{ptr}' in payload"))?;
+    serde_json::from_value(v.clone()).with_context(|| format!("Invalid '{ptr}' in payload"))
+}
+
+/// Reads a webhook sent to the GitHub App.
+pub fn parse(event: &str, body: &[u8]) -> Result<Event> {
     let payload: Value = serde_json::from_slice(body).context("Invalid JSON payload")?;
+    let action = payload["action"].as_str().unwrap_or_default();
 
-    if str_at(&payload, "/repository/full_name")? != repo {
-        bail!("Webhook is for another repository");
-    }
-
-    match event {
-        "ping" => Ok(None),
-        "push" => {
-            let deleted = payload["deleted"].as_bool().unwrap_or(false);
-            if deleted || str_at(&payload, "/ref")? != format!("refs/heads/{branch}") {
-                return Ok(None);
-            }
-            Ok(Some(Request {
-                pr: None,
-                base: str_at(&payload, "/before")?.to_string(),
-                head: str_at(&payload, "/after")?.to_string(),
-            }))
+    match (event, action) {
+        ("installation", "created") => Ok(Event::Added {
+            installation: field(&payload, "/installation")?,
+            repos: field::<Option<_>>(&payload, "/repositories")?.unwrap_or_default(),
+            sender: field(&payload, "/sender")?,
+        }),
+        ("installation", "deleted" | "suspend") => Ok(Event::Uninstalled {
+            installation: field(&payload, "/installation/id")?,
+        }),
+        ("installation_repositories", "added") => Ok(Event::Added {
+            installation: field(&payload, "/installation")?,
+            repos: field(&payload, "/repositories_added")?,
+            sender: field(&payload, "/sender")?,
+        }),
+        ("installation_repositories", "removed") => {
+            let repos: Vec<RepoInfo> = field(&payload, "/repositories_removed")?;
+            Ok(Event::Removed {
+                repos: repos.iter().map(|r| r.id).collect(),
+            })
         }
-        "pull_request" => {
-            let action = str_at(&payload, "/action")?;
-            if !matches!(action, "opened" | "synchronize" | "reopened") {
-                return Ok(None);
+        ("push", _) => {
+            let deleted = payload["deleted"].as_bool().unwrap_or(false);
+            let Some(branch) = str_at(&payload, "/ref")?.strip_prefix("refs/heads/") else {
+                return Ok(Event::Ignored);
+            };
+            if deleted {
+                return Ok(Event::Ignored);
             }
+            let repo: RepoInfo = field(&payload, "/repository")?;
+            Ok(Event::Build {
+                push: Some((
+                    branch.to_string(),
+                    str_at(&payload, "/repository/default_branch")?.to_string(),
+                )),
+                request: Request {
+                    repo_id: repo.id,
+                    repo: repo.full_name.clone(),
+                    pr: None,
+                    base: str_at(&payload, "/before")?.to_string(),
+                    head: str_at(&payload, "/after")?.to_string(),
+                },
+                repo,
+            })
+        }
+        ("pull_request", "opened" | "synchronize" | "reopened") => {
+            let repo: RepoInfo = field(&payload, "/repository")?;
             // Evaluating a flake runs its code: never do it for forks
             let head_repo = payload
-                .pointer("/pull_request/head/repo/full_name")
-                .and_then(Value::as_str);
-            if head_repo != Some(repo) {
+                .pointer("/pull_request/head/repo/id")
+                .and_then(Value::as_i64);
+            if head_repo != Some(repo.id) {
                 log::warn!(
-                    "Ignoring PR from '{}'",
-                    head_repo.unwrap_or("<deleted fork>")
+                    "Ignoring a PR to {} from '{}'",
+                    repo.full_name,
+                    payload
+                        .pointer("/pull_request/head/repo/full_name")
+                        .and_then(Value::as_str)
+                        .unwrap_or("<deleted fork>")
                 );
-                return Ok(None);
+                return Ok(Event::Ignored);
             }
-            Ok(Some(Request {
-                pr: payload
-                    .pointer("/pull_request/number")
-                    .and_then(Value::as_u64),
-                base: str_at(&payload, "/pull_request/base/sha")?.to_string(),
-                head: str_at(&payload, "/pull_request/head/sha")?.to_string(),
-            }))
+            Ok(Event::Build {
+                push: None,
+                request: Request {
+                    repo_id: repo.id,
+                    repo: repo.full_name.clone(),
+                    pr: payload
+                        .pointer("/pull_request/number")
+                        .and_then(Value::as_u64),
+                    base: str_at(&payload, "/pull_request/base/sha")?.to_string(),
+                    head: str_at(&payload, "/pull_request/head/sha")?.to_string(),
+                },
+                repo,
+            })
         }
-        _ => Ok(None),
+        _ => Ok(Event::Ignored),
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    const REPO: &str = "airone01/flake";
 
     fn sign(secret: &[u8], body: &[u8]) -> String {
         let mut mac = Hmac::<Sha256>::new_from_slice(secret).unwrap();
@@ -113,66 +189,123 @@ mod tests {
         assert!(verify(b"key", b"hello", Some(sig)));
     }
 
-    fn pr(action: &str, head_repo: &str) -> Vec<u8> {
+    fn repo() -> serde_json::Value {
+        serde_json::json!({"id": 1, "full_name": "me/flake", "private": false, "default_branch": "main"})
+    }
+
+    fn pr(action: &str, head_repo: i64) -> Vec<u8> {
         serde_json::json!({
             "action": action,
-            "repository": {"full_name": REPO},
+            "repository": repo(),
             "pull_request": {
                 "number": 7,
                 "base": {"sha": "aaa"},
-                "head": {"sha": "bbb", "repo": {"full_name": head_repo}},
+                "head": {"sha": "bbb", "repo": {"id": head_repo, "full_name": "x/flake"}},
             },
         })
         .to_string()
         .into_bytes()
     }
 
+    fn request(pr: Option<u64>) -> Request {
+        Request {
+            repo_id: 1,
+            repo: "me/flake".into(),
+            pr,
+            base: "aaa".into(),
+            head: "bbb".into(),
+        }
+    }
+
     #[test]
     fn pull_request() {
-        assert_eq!(
-            parse("pull_request", &pr("synchronize", REPO), REPO, "main").unwrap(),
-            Some(Request {
-                pr: Some(7),
-                base: "aaa".into(),
-                head: "bbb".into()
-            })
-        );
-        assert_eq!(
-            parse("pull_request", &pr("closed", REPO), REPO, "main").unwrap(),
-            None
-        );
-        assert_eq!(
-            parse("pull_request", &pr("opened", "evil/flake"), REPO, "main").unwrap(),
-            None
-        );
+        let Event::Build {
+            push, request: r, ..
+        } = parse("pull_request", &pr("synchronize", 1)).unwrap()
+        else {
+            panic!()
+        };
+        assert_eq!((push, r), (None, request(Some(7))));
+        assert!(matches!(
+            parse("pull_request", &pr("closed", 1)).unwrap(),
+            Event::Ignored
+        ));
+        assert!(matches!(
+            parse("pull_request", &pr("opened", 666)).unwrap(),
+            Event::Ignored
+        ));
     }
 
     #[test]
     fn push() {
-        let body = |r: &str| {
+        let body = |r: &str, deleted: bool| {
             serde_json::json!({
-                "ref": r, "before": "aaa", "after": "bbb",
-                "repository": {"full_name": REPO},
+                "ref": r, "before": "aaa", "after": "bbb", "deleted": deleted,
+                "repository": repo(),
             })
             .to_string()
             .into_bytes()
         };
-        assert_eq!(
-            parse("push", &body("refs/heads/main"), REPO, "main").unwrap(),
-            Some(Request {
-                pr: None,
-                base: "aaa".into(),
-                head: "bbb".into()
-            })
-        );
-        assert_eq!(
-            parse("push", &body("refs/heads/dev"), REPO, "main").unwrap(),
-            None
-        );
+        let Event::Build {
+            push,
+            request: r,
+            repo,
+        } = parse("push", &body("refs/heads/dev", false)).unwrap()
+        else {
+            panic!()
+        };
+        assert_eq!(push, Some(("dev".into(), "main".into())));
+        assert_eq!((r, repo.id), (request(None), 1));
+        assert!(matches!(
+            parse("push", &body("refs/tags/v1", false)).unwrap(),
+            Event::Ignored
+        ));
+        assert!(matches!(
+            parse("push", &body("refs/heads/dev", true)).unwrap(),
+            Event::Ignored
+        ));
     }
 
     #[test]
-    fn other_repo() {
-        assert!(parse("pull_request", &pr("opened", REPO), "someone/else", "main").is_err());
+    fn installations() {
+        let sender = serde_json::json!({"id": 5, "login": "me"});
+        let inst =
+            serde_json::json!({"id": 10, "account": {"id": 5, "login": "me", "type": "User"}});
+        let created = serde_json::json!({
+            "action": "created", "installation": inst, "sender": sender,
+            "repositories": [{"id": 1, "full_name": "me/flake", "private": false}],
+        });
+        let Event::Added {
+            installation,
+            repos,
+            sender: s,
+        } = parse("installation", created.to_string().as_bytes()).unwrap()
+        else {
+            panic!()
+        };
+        assert_eq!(
+            (installation.id, repos.len(), s.login.as_str()),
+            (10, 1, "me")
+        );
+
+        let removed = serde_json::json!({
+            "action": "removed", "installation": inst, "sender": sender,
+            "repositories_added": [], "repositories_removed": [{"id": 1, "full_name": "me/flake"}],
+        });
+        let Event::Removed { repos } =
+            parse("installation_repositories", removed.to_string().as_bytes()).unwrap()
+        else {
+            panic!()
+        };
+        assert_eq!(repos, vec![1]);
+
+        let deleted =
+            serde_json::json!({"action": "deleted", "installation": inst, "sender": sender});
+        assert!(matches!(
+            parse("installation", deleted.to_string().as_bytes()).unwrap(),
+            Event::Uninstalled { installation: 10 }
+        ));
+        assert!(matches!(parse("ping", b"{}").unwrap(), Event::Ignored));
+        assert!(parse("push", b"{").is_err());
     }
 }

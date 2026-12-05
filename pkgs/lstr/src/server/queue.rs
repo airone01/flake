@@ -39,7 +39,7 @@ pub enum TargetState {
     Building,
     Success,
     Failure,
-    /// lstr stopped before it finished
+    /// LSTR stopped before it finished
     Interrupted,
 }
 
@@ -53,6 +53,12 @@ pub struct TargetStatus {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Job {
     pub id: u64,
+    /// GitHub's repository id; 0 for jobs from before LSTR had several
+    #[serde(default)]
+    pub repo_id: i64,
+    /// `owner/name` when the job was queued
+    #[serde(default)]
+    pub repo: String,
     pub pr: Option<u64>,
     pub base: String,
     pub head: String,
@@ -79,10 +85,10 @@ pub struct Queue {
     state_dir: PathBuf,
 }
 
-const KEEP_JOBS: usize = 100;
+const KEEP_JOBS: usize = 300;
 
 /// Reads the most recent saved jobs, oldest first. Jobs that were queued or
-/// running when lstr stopped keep their state: see `take_interrupted`.
+/// running when LSTR stopped keep their state: see `take_interrupted`.
 fn load_jobs(state_dir: &std::path::Path) -> VecDeque<Job> {
     let Ok(entries) = fs::read_dir(state_dir.join("jobs")) else {
         return VecDeque::new();
@@ -124,7 +130,7 @@ impl Queue {
         })
     }
 
-    /// Marks the jobs that were queued or running when lstr stopped as
+    /// Marks the jobs that were queued or running when LSTR stopped as
     /// errors, and returns them as they were, newest first.
     pub fn take_interrupted(&self) -> Vec<Job> {
         let mut jobs = self.jobs.lock().unwrap();
@@ -133,7 +139,7 @@ impl Queue {
             interrupted.push(job.clone());
             job.state = JobState::Error;
             job.finished = Some(now());
-            job.message = Some("Interrupted: lstr restarted".into());
+            job.message = Some("Interrupted: LSTR restarted".into());
             for t in &mut job.targets {
                 if matches!(t.state, TargetState::Pending | TargetState::Building) {
                     t.state = TargetState::Interrupted;
@@ -163,6 +169,8 @@ impl Queue {
         let id = self.next_id.fetch_add(1, Ordering::Relaxed);
         let job = Job {
             id,
+            repo_id: req.repo_id,
+            repo: req.repo,
             pr: req.pr,
             base: req.base,
             head: req.head,
@@ -178,7 +186,10 @@ impl Queue {
             let mut jobs = self.jobs.lock().unwrap();
             if let Some(pr) = job.pr {
                 for old in jobs.iter_mut() {
-                    if old.pr == Some(pr) && old.state == JobState::Queued {
+                    if old.repo_id == job.repo_id
+                        && old.pr == Some(pr)
+                        && old.state == JobState::Queued
+                    {
                         old.state = JobState::Superseded;
                         self.persist(old);
                     }
@@ -252,6 +263,8 @@ mod tests {
 
     fn req(pr: u64, head: &str) -> Request {
         Request {
+            repo_id: 1,
+            repo: "o/r".into(),
             pr: Some(pr),
             base: "base".into(),
             head: head.into(),
@@ -264,10 +277,16 @@ mod tests {
         let q = Queue::new(dir.path().to_path_buf());
         q.push(req(1, "a"));
         q.push(req(2, "x"));
+        // Same PR number, other repository: not superseded
+        q.push(Request {
+            repo_id: 2,
+            ..req(1, "other")
+        });
         let last = q.push(req(1, "b"));
 
         // PR 1's first job is skipped
         assert_eq!(q.take().head, "x");
+        assert_eq!(q.take().head, "other");
         let job = q.take();
         assert_eq!((job.id, job.head.as_str()), (last, "b"));
         assert!(dir.path().join(format!("jobs/{last}/job.json")).exists());

@@ -5,7 +5,8 @@ use log::{error, info, warn};
 
 use super::{
     Config,
-    github::{GitHub, State},
+    db::{Db, Repo, RepoState},
+    github::{GitHub, State, Statuses},
     queue::{Job, JobState, Queue, TargetState, TargetStatus},
 };
 use crate::{
@@ -22,7 +23,8 @@ pub struct Ctx<'a> {
     pub cfg: &'a Config,
     pub queue: &'a Queue,
     pub github: &'a GitHub,
-    /// Serialises fetches into the shared mirror
+    pub db: &'a Db,
+    /// Serialises fetches into the mirrors
     pub fetch_lock: &'a Mutex<()>,
 }
 
@@ -43,25 +45,43 @@ impl Ctx<'_> {
     }
 }
 
+/// The repository of a job, if LSTR may still build it.
+fn enabled_repo(db: &Db, job: &Job) -> Option<Repo> {
+    db.repo(job.repo_id)
+        .unwrap_or_else(|err| {
+            warn!("Job {}: failed to read its repository: {err:#}", job.id);
+            None
+        })
+        .filter(|r| r.state == RepoState::Approved && !r.private)
+}
+
 /// Deals with jobs a restart interrupted: their unfinished statuses become
 /// errors on GitHub, and each one is queued again, unless a newer job for
-/// the same PR replaces it.
-pub fn recover(queue: &Queue, github: &GitHub) {
+/// the same PR replaces it, or its repository was disabled meanwhile.
+pub fn recover(queue: &Queue, github: &GitHub, db: &Db) {
     // newest first, so an older job sees its PR's retry and is skipped
     for job in queue.take_interrupted() {
         let replaced = job.pr.is_some()
             && queue
                 .snapshot()
                 .iter()
-                .any(|j| j.pr == job.pr && j.id > job.id);
+                .any(|j| j.repo_id == job.repo_id && j.pr == job.pr && j.id > job.id);
+        let repo = enabled_repo(db, &job);
 
         let (retry, note) = if replaced {
             (
                 None,
                 "Interrupted by a restart, replaced by a newer job".to_string(),
             )
+        } else if repo.is_none() {
+            (
+                None,
+                "Interrupted by a restart; the repository isn't enabled anymore".to_string(),
+            )
         } else {
             let id = queue.push(super::webhook::Request {
+                repo_id: job.repo_id,
+                repo: job.repo.clone(),
                 pr: job.pr,
                 base: job.base.clone(),
                 head: job.head.clone(),
@@ -78,9 +98,13 @@ pub fn recover(queue: &Queue, github: &GitHub) {
         });
 
         // Queued jobs never posted anything
+        let Some(repo) = repo.or_else(|| db.repo(job.repo_id).ok().flatten()) else {
+            continue;
+        };
         if job.state != JobState::Running {
             continue;
         }
+        let github = github.repo(&repo.full_name, repo.installation_id);
         for t in job
             .targets
             .iter()
@@ -100,7 +124,18 @@ pub fn recover(queue: &Queue, github: &GitHub) {
 
 /// Runs a job to completion and posts its statuses.
 pub fn run(ctx: &Ctx, job: &Job) {
-    ctx.github.status(
+    let Some(repo) = enabled_repo(ctx.db, job) else {
+        warn!("Job {}: {} isn't enabled anymore", job.id, job.repo);
+        ctx.queue.update(job.id, |j| {
+            j.state = JobState::Error;
+            j.finished = Some(super::queue::now());
+            j.message = Some("The repository isn't enabled on LSTR anymore".into());
+        });
+        return;
+    };
+    let github = ctx.github.repo(&repo.full_name, repo.installation_id);
+
+    github.status(
         &job.head,
         AGGREGATE,
         State::Pending,
@@ -108,7 +143,7 @@ pub fn run(ctx: &Ctx, job: &Job) {
         None,
     );
 
-    let (state, message) = match run_inner(ctx, job) {
+    let (state, message) = match run_inner(ctx, &github, &repo, job) {
         Ok(true) => (JobState::Success, "All targets built".to_string()),
         Ok(false) => (JobState::Failure, "Some targets failed".to_string()),
         Err(err) => {
@@ -124,8 +159,7 @@ pub fn run(ctx: &Ctx, job: &Job) {
     };
     // The error's last line is usually the most useful part
     let summary = message.lines().last().unwrap_or_default();
-    ctx.github
-        .status(&job.head, AGGREGATE, gh_state, summary, None);
+    github.status(&job.head, AGGREGATE, gh_state, summary, None);
     ctx.queue.update(job.id, |j| {
         j.state = state;
         j.finished = Some(super::queue::now());
@@ -169,11 +203,20 @@ fn eval_refs(mirror: &Path, job: &Job) -> Result<(Drvs, Drvs)> {
 }
 
 /// Returns whether every target succeeded.
-fn run_inner(ctx: &Ctx, job: &Job) -> Result<bool> {
-    let mirror = ctx.cfg.state_dir.join("mirror.git");
+fn run_inner(ctx: &Ctx, github: &Statuses, repo: &Repo, job: &Job) -> Result<bool> {
+    // By id, so renames keep the mirror
+    let mirror = ctx
+        .cfg
+        .state_dir
+        .join("repos")
+        .join(format!("{}.git", repo.id));
     {
         let _guard = ctx.fetch_lock.lock().unwrap();
-        fetch(&mirror, &ctx.cfg.url, MIRROR_REFSPECS)?;
+        fetch(
+            &mirror,
+            &format!("https://github.com/{}.git", repo.full_name),
+            MIRROR_REFSPECS,
+        )?;
     }
 
     let (base, head) = eval_refs(&mirror, job)?;
@@ -185,7 +228,7 @@ fn run_inner(ctx: &Ctx, job: &Job) -> Result<bool> {
     for (id, (target, drv)) in &head {
         let unchanged = drv.is_some() && base.get(id).map(|(_, b)| b) == Some(drv);
         if unchanged {
-            ctx.github.status(
+            github.status(
                 &job.head,
                 &status_context(target),
                 State::Success,
@@ -193,7 +236,7 @@ fn run_inner(ctx: &Ctx, job: &Job) -> Result<bool> {
                 None,
             );
         } else {
-            ctx.github.status(
+            github.status(
                 &job.head,
                 &status_context(target),
                 State::Pending,
@@ -226,7 +269,7 @@ fn run_inner(ctx: &Ctx, job: &Job) -> Result<bool> {
         ctx.queue
             .update(job.id, |j| j.targets[idx].log = Some(name.clone()));
         ctx.set_target(job.id, idx, TargetState::Building);
-        ctx.github.status(
+        github.status(
             &job.head,
             &context,
             State::Pending,
@@ -237,16 +280,15 @@ fn run_inner(ctx: &Ctx, job: &Job) -> Result<bool> {
         match build_one(&log_path, drv) {
             Ok(()) => {
                 ctx.set_target(job.id, idx, TargetState::Success);
-                ctx.github
-                    .status(&job.head, &context, State::Success, "Built", url.as_deref());
+                github.status(&job.head, &context, State::Success, "Built", url.as_deref());
             }
             Err(err) => {
                 // Keep the error next to the build output
                 if let Ok(mut f) = File::options().create(true).append(true).open(&log_path) {
-                    let _ = writeln!(f, "\nlstr: {err:#}");
+                    let _ = writeln!(f, "\nLSTR: {err:#}");
                 }
                 ctx.set_target(job.id, idx, TargetState::Failure);
-                ctx.github.status(
+                github.status(
                     &job.head,
                     &context,
                     State::Failure,
@@ -281,6 +323,8 @@ mod tests {
 
     fn req(pr: Option<u64>, head: &str) -> Request {
         Request {
+            repo_id: 1,
+            repo: "o/r".into(),
             pr,
             base: "base".into(),
             head: head.into(),
@@ -303,9 +347,17 @@ mod tests {
         };
 
         // dry-run: statuses are only logged
-        let github = GitHub::new("o/r".into(), None);
+        let github = GitHub::new(None);
+        let db = Db::in_memory().unwrap();
+        let info = crate::server::db::RepoInfo {
+            id: 1,
+            full_name: "o/r".into(),
+            private: false,
+        };
+        db.upsert_installation(1, "o", 0).unwrap();
+        db.add_repo(&info, 1, Some(1), true, 0).unwrap();
         let q = Queue::new(dir.path().to_path_buf());
-        recover(&q, &github);
+        recover(&q, &github, &db);
 
         let jobs = q.snapshot();
         let get = |id| jobs.iter().find(|j| j.id == id).unwrap();
@@ -336,5 +388,26 @@ mod tests {
 
         // The retries run: the workers get them
         assert_eq!(q.take().state, JobState::Running);
+    }
+
+    #[test]
+    fn restart_skips_disabled_repos() {
+        let dir = tempdir::TempDir::new("lstr-test").unwrap();
+        let id = Queue::new(dir.path().to_path_buf()).push(req(Some(1), "a"));
+
+        // The repository was never approved
+        let db = Db::in_memory().unwrap();
+        let q = Queue::new(dir.path().to_path_buf());
+        recover(&q, &GitHub::new(None), &db);
+        let jobs = q.snapshot();
+        assert_eq!(jobs.len(), 1, "not retried");
+        assert_eq!(jobs[0].id, id);
+        assert!(
+            jobs[0]
+                .message
+                .as_deref()
+                .unwrap()
+                .contains("isn't enabled")
+        );
     }
 }

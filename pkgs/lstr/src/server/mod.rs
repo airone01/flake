@@ -1,6 +1,7 @@
-//! `lstr serve`: the LSTR website. Receives GitHub webhooks, runs
-//! list → changed → build locally, reports commit statuses, and lets people
-//! sign in with GitHub.
+//! `lstr serve`: the LSTR website. People sign in with GitHub and add their
+//! repositories by installing the LSTR GitHub App on them; once an admin
+//! approves a repository, its webhooks start jobs that run
+//! list → changed → build locally and report commit statuses.
 
 mod auth;
 mod db;
@@ -21,20 +22,18 @@ use std::{
 use anyhow::{Context as _, Result};
 use log::{info, warn};
 
+pub use self::github::App;
 use self::{auth::OAuth, db::Db, github::GitHub, queue::Queue};
 
 pub struct Config {
     pub listen: String,
     pub state_dir: PathBuf,
-    /// `owner/name`, checked against webhook payloads
-    pub repo: String,
-    /// Clone URL of the repo
-    pub url: String,
-    /// Branch whose pushes are checked
-    pub branch: String,
+    /// The GitHub App's webhook secret
     pub secret: Vec<u8>,
-    /// No token means dry-run: statuses are only logged
-    pub token: Option<String>,
+    /// No app means dry-run: statuses are only logged
+    pub app: Option<App>,
+    /// GitHub logins of the admins, who approve repositories
+    pub admins: Vec<String>,
     pub jobs: usize,
     pub public_url: Option<String>,
     /// GitHub OAuth app; without it, nobody can sign in
@@ -48,12 +47,41 @@ pub fn read_secret(path: &Path) -> Result<String> {
         .to_string())
 }
 
+impl Config {
+    pub fn is_admin(&self, login: &str) -> bool {
+        self.admins.iter().any(|a| a.eq_ignore_ascii_case(login))
+    }
+}
+
+/// Catches up with installations GitHub knows of but LSTR missed, e.g.
+/// made while it was down. Returns how many repositories were seen.
+pub fn sync_installations(cfg: &Config, github: &GitHub, db: &Db) -> Result<usize> {
+    let installations = github.installations()?;
+    let t = queue::now() as i64;
+    let mut seen = 0;
+    let known = db.installation_ids()?;
+    for id in known {
+        if !installations.iter().any(|(i, _)| i.id == id) {
+            info!("Installation {id} is gone");
+            db.delete_installation(id)?;
+        }
+    }
+    for (inst, repos) in &installations {
+        db.upsert_installation(inst.id, &inst.account.login, t)?;
+        // Who installed it isn't listed: for a user, it's them
+        let owner = (inst.account.kind == "User").then_some(inst.account.id);
+        for repo in repos {
+            let approve = owner.is_some() && cfg.is_admin(&inst.account.login);
+            db.add_repo(repo, inst.id, owner, approve, t)?;
+            seen += 1;
+        }
+    }
+    Ok(seen)
+}
+
 pub fn serve(cfg: Config) -> Result<()> {
     fs::create_dir_all(&cfg.state_dir)
         .with_context(|| format!("Failed to create '{}'", cfg.state_dir.display()))?;
-    if cfg.token.is_none() {
-        warn!("No GitHub token: statuses will only be logged");
-    }
 
     let db = Arc::new(Db::open(&cfg.state_dir.join("lstr.db"))?);
     if let Ok(n) = db.purge_expired_sessions(queue::now() as i64)
@@ -75,18 +103,31 @@ pub fn serve(cfg: Config) -> Result<()> {
         }
     };
 
+    let mut cfg = cfg;
+    let github = Arc::new(GitHub::new(cfg.app.take()));
+    if !github.enabled() {
+        warn!("No GitHub App: statuses will only be logged");
+    }
     let cfg = Arc::new(cfg);
     let queue = Queue::new(cfg.state_dir.clone());
-    let github = Arc::new(GitHub::new(cfg.repo.clone(), cfg.token.clone()));
     // Before the workers start, so the retries' statuses come after these
-    pipeline::recover(&queue, &github);
+    pipeline::recover(&queue, &github, &db);
     let fetch_lock = Arc::new(Mutex::new(()));
 
+    if github.enabled() {
+        let (cfg, github, db) = (cfg.clone(), github.clone(), db.clone());
+        thread::spawn(move || match sync_installations(&cfg, &github, &db) {
+            Ok(n) => info!("Synced installations: {n} repositories"),
+            Err(err) => warn!("Failed to sync installations: {err:#}"),
+        });
+    }
+
     for n in 0..cfg.jobs.max(1) {
-        let (cfg, queue, github, fetch_lock) = (
+        let (cfg, queue, github, db, fetch_lock) = (
             cfg.clone(),
             queue.clone(),
             github.clone(),
+            db.clone(),
             fetch_lock.clone(),
         );
         thread::Builder::new()
@@ -96,11 +137,15 @@ pub fn serve(cfg: Config) -> Result<()> {
                     cfg: &cfg,
                     queue: &queue,
                     github: &github,
+                    db: &db,
                     fetch_lock: &fetch_lock,
                 };
                 loop {
                     let job = queue.take();
-                    info!("Job {} started: {:.8}..{:.8}", job.id, job.base, job.head);
+                    info!(
+                        "Job {} started: {} {:.8}..{:.8}",
+                        job.id, job.repo, job.base, job.head
+                    );
                     pipeline::run(&ctx, &job);
                 }
             })?;
@@ -111,6 +156,7 @@ pub fn serve(cfg: Config) -> Result<()> {
         cfg: cfg.clone(),
         queue,
         db,
+        github,
         oauth,
     };
     tokio::runtime::Builder::new_multi_thread()

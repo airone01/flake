@@ -12,10 +12,10 @@ use crate::{deriv_type::DerivType, git::checkout, targets::Target};
 
 /// `drvPath`s are wrapped in `tryEval`, so one broken target doesn't hide
 /// the others. Uncatchable errors (e.g. missing attributes) still fail
-/// the whole evaluation.
+/// the whole evaluation. `FLAKE` is replaced by a locked flake reference.
 const EXPR: &str = r#"
 let
-  flake = builtins.getFlake (toString ./.);
+  flake = builtins.getFlake FLAKE;
   outputs = flake.outputs;
   drv = x: let r = builtins.tryEval x.drvPath; in if r.success then r.value else null;
 in {
@@ -62,14 +62,36 @@ fn parse(json: &str) -> Result<Drvs> {
     Ok(out)
 }
 
+/// A Nix string literal.
+fn nix_string(s: &str) -> String {
+    let mut out = String::from("\"");
+    for c in s.chars() {
+        match c {
+            '"' | '\\' | '$' => {
+                out.push('\\');
+                out.push(c);
+            }
+            '\n' => out.push_str("\\n"),
+            c => out.push(c),
+        }
+    }
+    out.push('"');
+    out
+}
+
 /// Checks out `oid` from `repo_dir` and evaluates all targets there.
+///
+/// The evaluation is pure: pinned to the commit, it can't read files
+/// outside the flake's sources, like LSTR's secrets, nor the environment.
 pub fn eval_drvs(repo_dir: &Path, r#ref: &str, oid: Oid) -> Result<Drvs> {
     let (tmp_path, tmpdir) = checkout(repo_dir, oid)?;
     trace!("Evaluating all targets at '{ref}'");
 
+    let flake = format!("git+file://{}?rev={oid}", tmp_path.display());
+    let expr = EXPR.replace("FLAKE", &nix_string(&flake));
     let out = Command::new("nix")
         .current_dir(&tmp_path)
-        .args(["eval", "--impure", "--json", "--expr", EXPR])
+        .args(["eval", "--pure-eval", "--json", "--expr", &expr])
         .output()
         .context("Failed to run `nix eval`")?;
     tmpdir
@@ -89,6 +111,11 @@ pub fn eval_drvs(repo_dir: &Path, r#ref: &str, oid: Oid) -> Result<Drvs> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn nix_strings() {
+        assert_eq!(nix_string(r#"a"b\c${d}"#), r#""a\"b\\c\${d}""#);
+    }
 
     #[test]
     fn parses_targets() {

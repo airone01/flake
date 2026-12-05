@@ -28,6 +28,8 @@ pub struct Viewer {
     pub csrf: Option<String>,
     /// False when no OAuth app is configured
     pub login_enabled: bool,
+    /// Approves repositories
+    pub admin: bool,
 }
 
 #[derive(Deserialize)]

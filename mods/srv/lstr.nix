@@ -1,20 +1,24 @@
-# feature: LSTR CI website, builds PRs and pushes to main on GitHub webhooks,
-# reports commit statuses, and lets people sign in with GitHub. Exposed through
-# Hercules' traefik over WireGuard.
+# feature: LSTR CI website. People sign in with GitHub and add their
+# repositories by installing the LSTR GitHub App on them; once an admin
+# approves a repository, its pushes and PRs are built and reported as commit
+# statuses. Exposed through Hercules' traefik over WireGuard.
 #
-# Setup:
-#   1. `sops secrets/lstr.yaml` with:
+# Setup, in the GitHub App's settings (github.com/settings/apps/<slug>):
+#   1. Webhook URL https://lstr.air1.one/webhook, with a secret
+#      (`openssl rand -hex 32`).
+#   2. Callback URL https://lstr.air1.one/auth/github/callback (sign-in).
+#   3. Permissions: Commit statuses read & write, Contents read-only,
+#      Pull requests read-only (Metadata comes with them). Events: Push,
+#      Pull request. Installable by any account if others may add repos.
+#   4. Generate a private key and a client secret.
+#   5. `sops secrets/lstr.yaml` with:
 #        lstr:
-#          webhook_secret: <random, e.g. `openssl rand -hex 32`>
-#          github_token: <fine-grained PAT, "Commit statuses: write" on the repo>
-#   2. GitHub repo → Settings → Webhooks: https://lstr.air1.one/webhook,
-#      content type application/json, the secret above, events "Pushes" and
-#      "Pull requests".
-#   3. Require the `LSTR` status on main.
-#   4. Sign-in (optional): GitHub → Settings → Developer settings → OAuth Apps
-#      → New OAuth App, with homepage https://lstr.air1.one and callback URL
-#      https://lstr.air1.one/auth/github/callback. Put its client secret in
-#      secrets/lstr.yaml as `github_client_secret`, and its client ID below.
+#          webhook_secret: <the webhook secret>
+#          github_app_key: |
+#            -----BEGIN RSA PRIVATE KEY-----
+#            ...
+#          github_client_secret: <the client secret>
+#   6. Set `githubApp` below, then require the `LSTR` status on main.
 {
   config,
   lib,
@@ -22,11 +26,19 @@
   ...
 }: let
   port = 8433;
-  repo = "airone01/flake";
   publicUrl = "https://lstr.air1.one";
-  # Client ID of the GitHub OAuth app (not a secret). null disables sign-in.
+  # The GitHub App (none of this is secret). null: statuses are only logged,
+  # and nobody can add repositories.
+  # { id = 123456; slug = "lstr-ci"; };
+  githubApp = {
+    id = 2748973;
+    slug = "lstr-s2301";
+  };
+  # Client ID of the app, for sign-in. null disables sign-in.
   githubClientId = "Iv23lioyiBYHt84vuVfl";
   signIn = githubClientId != null;
+  # GitHub logins that approve repositories; their own need no approval
+  admins = ["airone01"];
 in {
   systemd.services.lstr = {
     description = "LSTR CI website";
@@ -47,19 +59,24 @@ in {
       LoadCredential =
         [
           "webhook_secret:${config.sops.secrets."lstr/webhook_secret".path}"
-          "github_token:${config.sops.secrets."lstr/github_token".path}"
         ]
+        ++ lib.optional (githubApp != null)
+        "github_app_key:${config.sops.secrets."lstr/github_app_key".path}"
         ++ lib.optional signIn
         "github_client_secret:${config.sops.secrets."lstr/github_client_secret".path}";
       ExecStart = toString ([
           "${pkgs.lstr}/bin/lstr serve"
-          "--repo ${repo}"
           # only reachable on wg0, see the firewall below
           "--listen 0.0.0.0:${toString port}"
           "--state-dir /var/lib/lstr"
           "--webhook-secret-file %d/webhook_secret"
-          "--token-file %d/github_token"
           "--public-url ${publicUrl}"
+        ]
+        ++ map (a: "--admin ${a}") admins
+        ++ lib.optionals (githubApp != null) [
+          "--github-app-id ${toString githubApp.id}"
+          "--github-app-slug ${githubApp.slug}"
+          "--github-app-key-file %d/github_app_key"
         ]
         ++ lib.optionals signIn [
           "--github-client-id ${githubClientId}"
@@ -90,7 +107,9 @@ in {
   sops.secrets =
     {
       "lstr/webhook_secret".sopsFile = ../../secrets/lstr.yaml;
-      "lstr/github_token".sopsFile = ../../secrets/lstr.yaml;
+    }
+    // lib.optionalAttrs (githubApp != null) {
+      "lstr/github_app_key".sopsFile = ../../secrets/lstr.yaml;
     }
     // lib.optionalAttrs signIn {
       "lstr/github_client_secret".sopsFile = ../../secrets/lstr.yaml;
