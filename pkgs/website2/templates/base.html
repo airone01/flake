@@ -3,22 +3,19 @@
 
 	<head>
 		<meta charset="utf-8">
-		<title>Website</title>
+		<title>Website Among the Websites</title>
 
     <link rel="stylesheet" href="{{ get_url(path="style.css", trailing_slash=false) | safe }}">
 	</head>
 
-	<body>
-		<section class="section">
-			<div class="container">
-				{% block content %} {% endblock content %}
-			</div>
+	<body class="tcontainer">
+		<section>
+      <h1 class="title">
+        <img src="https://github.com/airone01.png" /> Website Among the Websites
+      </h1>
 
 			<div class="container">
-        <h2>Things hosted here</h2>
-        <ul>
-          <li><span class="ding--i">◇</span><a href="https://searchix.air1.one/">Searchix</a></li>
-        </ul>
+				{% block content %} {% endblock content %}
 			</div>
 
       <p id="k">

@@ -4,6 +4,9 @@
     ../../mods/sys/virt.nix
     ../../mods/srv/ssh.nix
     ../../mods/srv/builder.nix
+    # aarch64 builds go to Hercules. Cetus has no user key: the root
+    # nix-daemon authenticates with the host key instead.
+    (import ../../mods/sys/remote-builders.nix {sshKey = "/etc/ssh/ssh_host_ed25519_key";})
     (import ../../mods/srv/anubis.nix {})
     ../../mods/srv/hercules-ci.nix
     (import ../../mods/srv/gitea.nix {enableAnubis = true;})
@@ -12,6 +15,7 @@
     (import ../../mods/srv/wireguard-client.nix {
       herculesPublicKey = "j9diCNMlehtrvDgCnQfMS0qI2Q/b7Wbo5HRBIUSMUV4=";
     })
+    ../../mods/srv/lstr.nix
   ];
 
   networking = {

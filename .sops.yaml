@@ -37,3 +37,9 @@ creation_rules:
       - age:
           - *backup
           - *cetus
+  # LSTR GitHub App secrets: Cetus only
+  - path_regex: secrets/lstr\.yaml$
+    key_groups:
+      - age:
+          - *backup
+          - *cetus

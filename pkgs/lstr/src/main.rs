@@ -1,7 +1,9 @@
 pub mod build;
 pub mod deriv_type;
 pub mod diff;
+pub mod drvs;
 pub mod git;
+pub mod server;
 pub mod target;
 pub mod targets;
 
@@ -95,6 +97,62 @@ enum Commands {
         system: Option<OsString>,
         #[arg(last = true, help = "Repo path")]
         path: Option<OsString>,
+    },
+    #[command(
+        arg_required_else_help = true,
+        about = "Runs the LSTR website, a CI for the repositories its GitHub App is installed on",
+        after_help = "Builds changed targets of PRs and pushes, and reports commit statuses."
+    )]
+    Serve {
+        #[arg(long, default_value = "127.0.0.1:8433", help = "Address to listen on")]
+        listen: String,
+        #[arg(long, help = "Directory for the database, mirrors, jobs and logs")]
+        state_dir: PathBuf,
+        #[arg(long, help = "File containing the GitHub App's webhook secret")]
+        webhook_secret_file: PathBuf,
+        #[arg(
+            long,
+            requires_all = ["github_app_key_file", "github_app_slug"],
+            help = "ID of the GitHub App. Without it, statuses are only logged"
+        )]
+        github_app_id: Option<u64>,
+        #[arg(
+            long,
+            requires = "github_app_id",
+            help = "File containing the GitHub App's private key (PEM)"
+        )]
+        github_app_key_file: Option<PathBuf>,
+        #[arg(
+            long,
+            requires = "github_app_id",
+            help = "The GitHub App's URL name, as in github.com/apps/<slug>"
+        )]
+        github_app_slug: Option<String>,
+        #[arg(
+            long = "admin",
+            value_name = "LOGIN",
+            help = "GitHub login of an admin, who approves repositories; repeatable"
+        )]
+        admins: Vec<String>,
+        #[arg(long, default_value_t = 1, help = "Jobs to run in parallel")]
+        jobs: usize,
+        #[arg(
+            long,
+            help = "Public base URL, used to link build logs and for GitHub sign-in"
+        )]
+        public_url: Option<String>,
+        #[arg(
+            long,
+            requires = "github_client_secret_file",
+            help = "Client ID of the GitHub OAuth app used for signing in"
+        )]
+        github_client_id: Option<String>,
+        #[arg(
+            long,
+            requires = "github_client_id",
+            help = "File containing the GitHub OAuth app's client secret"
+        )]
+        github_client_secret_file: Option<PathBuf>,
     },
 }
 
@@ -212,6 +270,39 @@ fn run(args: Cli) -> Result<()> {
             &utf8(target, "Target")?,
             &deriv_type(&target_type)?,
             &PathBuf::from(path.unwrap_or_default()),
+            None,
         ),
+        Commands::Serve {
+            listen,
+            state_dir,
+            webhook_secret_file,
+            github_app_id,
+            github_app_key_file,
+            github_app_slug,
+            admins,
+            jobs,
+            public_url,
+            github_client_id,
+            github_client_secret_file,
+        } => server::serve(server::Config {
+            listen,
+            state_dir,
+            secret: server::read_secret(&webhook_secret_file)?.into_bytes(),
+            app: match (github_app_id, github_app_key_file, github_app_slug) {
+                (Some(id), Some(key), Some(slug)) => {
+                    let pem = std::fs::read(&key)
+                        .map_err(|err| anyhow!("Failed to read '{}': {err}", key.display()))?;
+                    Some(server::App::new(id, slug, &pem)?)
+                }
+                _ => None,
+            },
+            admins,
+            jobs,
+            public_url,
+            oauth: match (github_client_id, github_client_secret_file) {
+                (Some(id), Some(file)) => Some((id, server::read_secret(&file)?)),
+                _ => None,
+            },
+        }),
     }
 }

@@ -10,6 +10,8 @@
     trusted = true;
     keys = [
       "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILrsNjp641wst+zLOMlTFqQTIEUi08D5yM3AKp5+LpYL r1@cassiopeia"
+      # cetus' host key, used by its nix-daemon (see hosts/cetus)
+      "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIB7Ul8KqJUcwvHap/KL/u9LevLs+i0ZSbl5sKzRy5UAt root@cetus"
     ];
   };
 }

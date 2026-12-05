@@ -1,5 +1,5 @@
 use anyhow::{Context as _, Result};
-use git2::{Oid, Repository};
+use git2::{FetchOptions, Oid, Repository};
 use log::trace;
 use std::path::{Path, PathBuf};
 use tempdir::TempDir;
@@ -37,4 +37,32 @@ pub fn checkout(repo_dir: &Path, oid: Oid) -> Result<(PathBuf, TempDir)> {
     repo.set_head_detached(oid).context("Failed to set HEAD")?;
 
     Ok((tmp_path, tmpdir))
+}
+
+/// Refspecs for the server's mirror. PR heads are stored under
+/// `refs/heads/pull/<n>` so `checkout`'s local clone can reach them.
+pub const MIRROR_REFSPECS: &[&str] = &[
+    "+refs/heads/*:refs/heads/*",
+    "+refs/pull/*/head:refs/heads/pull/*",
+];
+
+/// Creates or updates a bare mirror of `url` at `mirror`.
+pub fn fetch(mirror: &Path, url: &str, refspecs: &[&str]) -> Result<()> {
+    let repo = match Repository::open_bare(mirror) {
+        Ok(repo) => repo,
+        Err(_) => Repository::init_bare(mirror)
+            .with_context(|| format!("Failed to init mirror at '{}'", mirror.display()))?,
+    };
+    let mut remote = repo
+        .remote_anonymous(url)
+        .with_context(|| format!("Invalid remote '{url}'"))?;
+    trace!("Fetching '{url}' into '{}'", mirror.display());
+    remote
+        .fetch(
+            refspecs,
+            Some(FetchOptions::new().prune(git2::FetchPrune::On)),
+            None,
+        )
+        .with_context(|| format!("Failed to fetch '{url}'"))?;
+    Ok(())
 }

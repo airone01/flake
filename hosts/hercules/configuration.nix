@@ -33,6 +33,12 @@
         entryPoints = ["websecure"];
         tls.certResolver = "le";
       };
+      lstr = {
+        rule = "Host(`lstr.air1.one`)";
+        service = "lstr";
+        entryPoints = ["websecure"];
+        tls.certResolver = "le";
+      };
       mcheads = {
         rule = "Host(`mc.air1.one`)";
         service = "mcheads";
@@ -44,6 +50,7 @@
       searchix.loadBalancer.servers = [{url = "http://10.100.0.2:3033";}]; # Anubis on Cetus
       gitea.loadBalancer.servers = [{url = "http://10.100.0.2:3031";}]; # Anubis on Cetus
       mcheads.loadBalancer.servers = [{url = "http://10.100.0.2:8080";}]; # MCHeads on Cetus
+      lstr.loadBalancer.servers = [{url = "http://10.100.0.2:8433";}]; # lstr CI on Cetus
     };
   };
 
