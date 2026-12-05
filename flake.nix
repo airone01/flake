@@ -48,8 +48,9 @@
           programs = {
             alejandra.enable = true;
             deadnix.enable = true;
-            statix.enable = true;
             prettier.enable = true;
+            rustfmt.enable = true;
+            statix.enable = true;
             taplo.enable = true;
           };
         }
@@ -69,8 +70,8 @@
           hooks = {
             alejandra.enable = true;
             deadnix.enable = true;
-            statix.enable = true;
             prettier.enable = true;
+            statix.enable = true;
             commitlint = {
               enable = true;
               name = "commitlint";
