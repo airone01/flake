@@ -22,6 +22,10 @@
       "release-type": "simple",
       "package-name": "lyra"
     },
+    "pkgs/fmath": {
+      "release-type": "go",
+      "package-name": "fmath"
+    },
     "pkgs/lstr": {
       "release-type": "rust",
       "package-name": "lstr"

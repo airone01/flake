@@ -4,6 +4,7 @@
   "hosts/cetus": "1.1.0",
   "hosts/hercules": "1.1.0",
   "hosts/lyra": "1.0.0",
+  "pkgs/fmath": "0.1.0",
   "pkgs/lstr": "0.4.0",
   "pkgs/noctalia": "5.0.1",
   "pkgs/nvim": "5.0.0",
