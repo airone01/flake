@@ -33,6 +33,8 @@ rules:
       - fmath
       - lstr
       - noctalia
+      - nvim
+      - website
 
   # Other rules
   scope-case:
