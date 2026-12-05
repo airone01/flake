@@ -1,8 +1,18 @@
-//! Plain HTML pages for the job list and each job, no JavaScript.
+//! Plain HTML pages, no JavaScript.
 
 use std::fmt::Write as _;
 
-use super::queue::{Job, JobState, TargetState, now};
+use super::{
+    auth::Viewer,
+    db::User,
+    queue::{Job, JobState, TargetState, now},
+};
+
+/// What every page needs: the repository and who's looking.
+pub struct Layout<'a> {
+    pub repo: &'a str,
+    pub viewer: &'a Viewer,
+}
 
 const STYLE: &str = r#"
 :root {
@@ -20,8 +30,9 @@ body {
   margin: 0 auto; max-width: 64rem; padding: 1rem;
   font: 15px/1.5 system-ui, sans-serif; color: var(--fg); background: var(--bg);
 }
-header { display: flex; align-items: baseline; gap: 1rem; flex-wrap: wrap;
+header { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap;
   border-bottom: 1px solid var(--line); margin-bottom: 1rem; }
+header .menu { margin-left: auto; }
 header h1 { font-size: 1.25rem; margin: 0.5rem 0; }
 header h1 a { color: var(--fg); text-decoration: none; }
 a { color: var(--link); }
@@ -43,6 +54,26 @@ dd { margin: 0; }
 .running, .building, .queued, .pending { color: var(--run); }
 .superseded { color: var(--muted); }
 .unchanged { font-weight: normal; }
+.avatar { border-radius: 50%; vertical-align: middle; }
+.menu { position: relative; }
+.menu summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 0.4rem;
+  padding: 0.25rem 0; }
+.menu summary::-webkit-details-marker { display: none; }
+.menu summary::after { content: "▾"; color: var(--muted); }
+.menu > div { position: absolute; right: 0; top: 100%; z-index: 1; min-width: 13rem;
+  padding: 0.25rem 0; background: var(--bg); border: 1px solid var(--line); }
+.menu > div > a, .menu > div button { display: block; width: 100%; padding: 0.35rem 0.75rem;
+  text-align: left; color: var(--fg); text-decoration: none; background: none; border: 0;
+  font: inherit; cursor: pointer; }
+.menu > div > a:hover, .menu > div button:hover { background: var(--code); }
+.menu .who { margin: 0; padding: 0.35rem 0.75rem; color: var(--muted); }
+.menu hr { border: 0; border-top: 1px solid var(--line); margin: 0.25rem 0; }
+.button { display: inline-block; padding: 0.4rem 0.9rem; border: 1px solid var(--line);
+  background: var(--code); color: var(--fg); text-decoration: none; font: inherit; cursor: pointer; }
+.danger { color: var(--bad); }
+.profile { display: flex; gap: 1rem; align-items: center; }
+.profile p { margin: 0; }
+form.inline { display: inline; }
 "#;
 
 /// Escapes text for HTML content and attribute values.
@@ -61,7 +92,44 @@ pub fn escape(s: &str) -> String {
     out
 }
 
-fn page(title: &str, repo: &str, refresh: bool, body: &str) -> String {
+/// The user dropdown, top right.
+fn user_menu(viewer: &Viewer) -> String {
+    match (&viewer.user, &viewer.csrf) {
+        (Some(user), Some(csrf)) => format!(
+            r#"<details class="menu">
+<summary><img class="avatar" src="{avatar}" alt="" width="24" height="24"> {login}</summary>
+<div>
+<p class="who">Signed in as <strong>{login}</strong></p>
+<hr>
+<a href="/account">Account</a>
+<form method="post" action="/logout"><input type="hidden" name="csrf" value="{csrf}"><button type="submit">Log out</button></form>
+</div>
+</details>"#,
+            avatar = escape(&avatar(&user.avatar_url, 48)),
+            login = escape(&user.login),
+            csrf = escape(csrf),
+        ),
+        _ if viewer.login_enabled => r#"<details class="menu">
+<summary>Sign in</summary>
+<div>
+<a href="/login">Log in</a>
+<a href="/register">Register</a>
+<hr>
+<a href="/auth/github">Continue with GitHub</a>
+</div>
+</details>"#
+            .to_string(),
+        _ => String::new(),
+    }
+}
+
+/// GitHub serves avatars at any size with `s=`.
+fn avatar(url: &str, size: u32) -> String {
+    let sep = if url.contains('?') { '&' } else { '?' };
+    format!("{url}{sep}s={size}")
+}
+
+fn page(title: &str, layout: &Layout, refresh: bool, body: &str) -> String {
     let refresh = if refresh {
         // Live updates without JavaScript
         r#"<meta http-equiv="refresh" content="10">"#
@@ -80,8 +148,9 @@ fn page(title: &str, repo: &str, refresh: bool, body: &str) -> String {
 </head>
 <body>
 <header>
-<h1><a href="/">lstr</a></h1>
+<h1><a href="/">LSTR</a></h1>
 <span class="muted">CI for <a href="https://github.com/{repo}">{repo}</a></span>
+{menu}
 </header>
 <main>
 {body}
@@ -90,7 +159,8 @@ fn page(title: &str, repo: &str, refresh: bool, body: &str) -> String {
 </html>
 "#,
         title = escape(title),
-        repo = escape(repo),
+        repo = escape(layout.repo),
+        menu = user_menu(layout.viewer),
     )
 }
 
@@ -176,7 +246,10 @@ fn commit_link(repo: &str, sha: &str) -> String {
 
 fn source(repo: &str, job: &Job) -> String {
     match job.pr {
-        Some(pr) => format!(r#"<a href="https://github.com/{}/pull/{pr}">PR #{pr}</a>"#, escape(repo)),
+        Some(pr) => format!(
+            r#"<a href="https://github.com/{}/pull/{pr}">PR #{pr}</a>"#,
+            escape(repo)
+        ),
         None => "push".to_string(),
     }
 }
@@ -188,7 +261,10 @@ fn summary(job: &Job) -> String {
         (count(TargetState::Success), "built"),
         (count(TargetState::Failure), "failed"),
         (count(TargetState::Interrupted), "interrupted"),
-        (count(TargetState::Building) + count(TargetState::Pending), "to do"),
+        (
+            count(TargetState::Building) + count(TargetState::Pending),
+            "to do",
+        ),
         (count(TargetState::Unchanged), "unchanged"),
     ]
     .iter()
@@ -198,11 +274,14 @@ fn summary(job: &Job) -> String {
     .join(" · ")
 }
 
-pub fn index(repo: &str, jobs: &[Job]) -> String {
+pub fn index(layout: &Layout, jobs: &[Job]) -> String {
+    let repo = layout.repo;
     let mut body = String::from("<h2>Jobs</h2>\n");
     if jobs.is_empty() {
-        body.push_str(r#"<p class="muted">No jobs yet. They appear here when GitHub sends a webhook.</p>"#);
-        return page("lstr", repo, false, &body);
+        body.push_str(
+            r#"<p class="muted">No jobs yet. They appear here when GitHub sends a webhook.</p>"#,
+        );
+        return page("LSTR", layout, false, &body);
     }
 
     body.push_str(
@@ -225,10 +304,11 @@ pub fn index(repo: &str, jobs: &[Job]) -> String {
     body.push_str("</tbody>\n</table></div>\n");
 
     let active = jobs.iter().any(|j| j.state.is_active());
-    page("lstr", repo, active, &body)
+    page("LSTR", layout, active, &body)
 }
 
-pub fn job(repo: &str, job: &Job) -> String {
+pub fn job(layout: &Layout, job: &Job) -> String {
+    let repo = layout.repo;
     let mut body = String::new();
     let _ = write!(
         body,
@@ -250,7 +330,10 @@ pub fn job(repo: &str, job: &Job) -> String {
         let _ = writeln!(body, "<dt>Started</dt><dd>{}</dd>", datetime(started));
     }
     if let Some(retry) = job.retried_as {
-        let _ = writeln!(body, r#"<dt>Retried as</dt><dd><a href="/jobs/{retry}">#{retry}</a></dd>"#);
+        let _ = writeln!(
+            body,
+            r#"<dt>Retried as</dt><dd><a href="/jobs/{retry}">#{retry}</a></dd>"#
+        );
     }
     let took = job_duration(job);
     if !took.is_empty() {
@@ -295,16 +378,109 @@ pub fn job(repo: &str, job: &Job) -> String {
         body.push_str("</tbody>\n</table></div>\n");
     }
 
-    page(&format!("Job #{} · lstr", job.id), repo, job.state.is_active(), &body)
+    page(
+        &format!("Job #{} · LSTR", job.id),
+        layout,
+        job.state.is_active(),
+        &body,
+    )
 }
 
-pub fn not_found(repo: &str) -> String {
+pub fn not_found(layout: &Layout) -> String {
+    message(layout, "Not found", "There's nothing here.")
+}
+
+/// A page with a title and one line of text, e.g. for errors.
+pub fn message(layout: &Layout, title: &str, text: &str) -> String {
     page(
-        "Not found · lstr",
-        repo,
+        &format!("{title} · LSTR"),
+        layout,
         false,
-        r#"<h2>Not found</h2><p><a href="/">Back to the jobs</a></p>"#,
+        &format!(
+            r#"<h2>{}</h2>
+<p>{}</p>
+<p><a href="/">Back to the jobs</a></p>"#,
+            escape(title),
+            escape(text)
+        ),
     )
+}
+
+/// The log in and register pages: both go through GitHub.
+pub fn login(layout: &Layout, register: bool, next: &str) -> String {
+    let (title, intro) = if register {
+        (
+            "Register",
+            "LSTR accounts use GitHub: your first sign-in creates your account. \
+             LSTR only reads your public profile.",
+        )
+    } else {
+        ("Log in", "Sign in with your GitHub account.")
+    };
+    let body = if layout.viewer.login_enabled {
+        format!(
+            r#"<h2>{title}</h2>
+<p>{intro}</p>
+<p><a class="button" href="/auth/github?next={next}">Continue with GitHub</a></p>
+<p class="muted">{other}</p>"#,
+            next = escape(&super::auth::encode(next)),
+            other = if register {
+                r#"Already registered? <a href="/login">Log in</a>."#
+            } else {
+                r#"No account yet? <a href="/register">Register</a>, it's the same button."#
+            },
+        )
+    } else {
+        format!(
+            r#"<h2>{title}</h2>
+<p class="muted">Signing in isn't set up on this LSTR instance.</p>"#
+        )
+    };
+    page(&format!("{title} · LSTR"), layout, false, &body)
+}
+
+pub fn account(layout: &Layout, user: &User, csrf: &str, sessions: i64) -> String {
+    let name = user.name.as_deref().unwrap_or(&user.login);
+    let body = format!(
+        r#"<h2>Account</h2>
+<div class="profile">
+<img class="avatar" src="{avatar}" alt="" width="64" height="64">
+<div>
+<p><strong>{name}</strong></p>
+<p><a href="https://github.com/{login}">@{login}</a> on GitHub</p>
+</div>
+</div>
+
+<h2>Details</h2>
+<dl>
+<dt>Member since</dt><dd>{created}</dd>
+<dt>Last sign-in</dt><dd>{last_login}</dd>
+<dt>Signed in on</dt><dd>{sessions} {devices}</dd>
+</dl>
+<p class="muted">Your name and picture come from GitHub and update each time you sign in.</p>
+
+<h2>Sessions</h2>
+<form method="post" action="/account/sessions/revoke">
+<input type="hidden" name="csrf" value="{csrf}">
+<button class="button" type="submit">Sign out everywhere</button>
+</form>
+
+<h2>Delete account</h2>
+<p>This deletes your LSTR account. You can register again later.</p>
+<form method="post" action="/account/delete">
+<input type="hidden" name="csrf" value="{csrf}">
+<p><label><input type="checkbox" name="confirm" value="yes" required> Sure, delete my LSTR account</label></p>
+<button class="button danger" type="submit">Delete account</button>
+</form>"#,
+        avatar = escape(&avatar(&user.avatar_url, 128)),
+        name = escape(name),
+        login = escape(&user.login),
+        created = datetime(user.created.max(0) as u64),
+        last_login = datetime(user.last_login.max(0) as u64),
+        devices = if sessions == 1 { "device" } else { "devices" },
+        csrf = escape(csrf),
+    );
+    page("Account · LSTR", layout, false, &body)
 }
 
 #[cfg(test)]
@@ -314,7 +490,10 @@ mod tests {
 
     #[test]
     fn escapes() {
-        assert_eq!(escape(r#"<a href="x">'&'</a>"#), "&lt;a href=&quot;x&quot;&gt;&#39;&amp;&#39;&lt;/a&gt;");
+        assert_eq!(
+            escape(r#"<a href="x">'&'</a>"#),
+            "&lt;a href=&quot;x&quot;&gt;&#39;&amp;&#39;&lt;/a&gt;"
+        );
     }
 
     #[test]
@@ -348,7 +527,12 @@ mod tests {
                 log: Some("packages_x86_64-linux_lstr.log".into()),
             }],
         };
-        let html = super::job("airone01/flake", &job);
+        let viewer = Viewer::default();
+        let layout = Layout {
+            repo: "airone01/flake",
+            viewer: &viewer,
+        };
+        let html = super::job(&layout, &job);
         assert!(html.starts_with("<!doctype html>"));
         assert!(html.contains("&lt;script&gt;") && !html.contains("<script>"));
         assert!(html.contains(r#"href="https://github.com/airone01/flake/pull/7""#));

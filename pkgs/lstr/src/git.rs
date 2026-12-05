@@ -58,7 +58,11 @@ pub fn fetch(mirror: &Path, url: &str, refspecs: &[&str]) -> Result<()> {
         .with_context(|| format!("Invalid remote '{url}'"))?;
     trace!("Fetching '{url}' into '{}'", mirror.display());
     remote
-        .fetch(refspecs, Some(FetchOptions::new().prune(git2::FetchPrune::On)), None)
+        .fetch(
+            refspecs,
+            Some(FetchOptions::new().prune(git2::FetchPrune::On)),
+            None,
+        )
         .with_context(|| format!("Failed to fetch '{url}'"))?;
     Ok(())
 }

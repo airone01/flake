@@ -4,6 +4,7 @@
   nix,
   pkg-config,
   rustPlatform,
+  sqlite,
 }:
 rustPlatform.buildRustPackage {
   pname = "lstr";
@@ -11,14 +12,15 @@ rustPlatform.buildRustPackage {
 
   src = ./.;
 
-  cargoHash = "sha256-tDZ4VLFo+PJd1jiN0eHgQom1ukozzfdIxgI8DIJLpFE=";
+  cargoHash = "sha256-9Mko9xeYt5KHIcl9J0N+YhKDG0w1xV4ud0qxL8Lp5s0=";
 
   nativeBuildInputs = [pkg-config nix];
 
-  buildInputs = [libgit2];
+  # rusqlite links the system SQLite here instead of its bundled copy
+  buildInputs = [libgit2 sqlite];
 
   meta = {
-    description = "A CI program for Nix, tailored to my use";
+    description = "LSTR, a CI website for Nix flakes";
     license = lib.licenses.mit;
   };
 }

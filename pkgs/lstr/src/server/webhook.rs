@@ -65,11 +65,16 @@ pub fn parse(event: &str, body: &[u8], repo: &str, branch: &str) -> Result<Optio
                 .pointer("/pull_request/head/repo/full_name")
                 .and_then(Value::as_str);
             if head_repo != Some(repo) {
-                log::warn!("Ignoring PR from '{}'", head_repo.unwrap_or("<deleted fork>"));
+                log::warn!(
+                    "Ignoring PR from '{}'",
+                    head_repo.unwrap_or("<deleted fork>")
+                );
                 return Ok(None);
             }
             Ok(Some(Request {
-                pr: payload.pointer("/pull_request/number").and_then(Value::as_u64),
+                pr: payload
+                    .pointer("/pull_request/number")
+                    .and_then(Value::as_u64),
                 base: str_at(&payload, "/pull_request/base/sha")?.to_string(),
                 head: str_at(&payload, "/pull_request/head/sha")?.to_string(),
             }))
@@ -126,9 +131,16 @@ mod tests {
     fn pull_request() {
         assert_eq!(
             parse("pull_request", &pr("synchronize", REPO), REPO, "main").unwrap(),
-            Some(Request { pr: Some(7), base: "aaa".into(), head: "bbb".into() })
+            Some(Request {
+                pr: Some(7),
+                base: "aaa".into(),
+                head: "bbb".into()
+            })
         );
-        assert_eq!(parse("pull_request", &pr("closed", REPO), REPO, "main").unwrap(), None);
+        assert_eq!(
+            parse("pull_request", &pr("closed", REPO), REPO, "main").unwrap(),
+            None
+        );
         assert_eq!(
             parse("pull_request", &pr("opened", "evil/flake"), REPO, "main").unwrap(),
             None
@@ -147,9 +159,16 @@ mod tests {
         };
         assert_eq!(
             parse("push", &body("refs/heads/main"), REPO, "main").unwrap(),
-            Some(Request { pr: None, base: "aaa".into(), head: "bbb".into() })
+            Some(Request {
+                pr: None,
+                base: "aaa".into(),
+                head: "bbb".into()
+            })
         );
-        assert_eq!(parse("push", &body("refs/heads/dev"), REPO, "main").unwrap(), None);
+        assert_eq!(
+            parse("push", &body("refs/heads/dev"), REPO, "main").unwrap(),
+            None
+        );
     }
 
     #[test]

@@ -16,7 +16,7 @@ use crate::{
 };
 
 /// Status context that sums up a whole job. Make this one required on main.
-pub const AGGREGATE: &str = "lstr";
+pub const AGGREGATE: &str = "LSTR";
 
 pub struct Ctx<'a> {
     pub cfg: &'a Config,
@@ -56,14 +56,20 @@ pub fn recover(queue: &Queue, github: &GitHub) {
                 .any(|j| j.pr == job.pr && j.id > job.id);
 
         let (retry, note) = if replaced {
-            (None, "Interrupted by a restart, replaced by a newer job".to_string())
+            (
+                None,
+                "Interrupted by a restart, replaced by a newer job".to_string(),
+            )
         } else {
             let id = queue.push(super::webhook::Request {
                 pr: job.pr,
                 base: job.base.clone(),
                 head: job.head.clone(),
             });
-            (Some(id), format!("Interrupted by a restart, retrying as job {id}"))
+            (
+                Some(id),
+                format!("Interrupted by a restart, retrying as job {id}"),
+            )
         };
         info!("Job {}: {note}", job.id);
         queue.update(job.id, |j| {
@@ -94,8 +100,13 @@ pub fn recover(queue: &Queue, github: &GitHub) {
 
 /// Runs a job to completion and posts its statuses.
 pub fn run(ctx: &Ctx, job: &Job) {
-    ctx.github
-        .status(&job.head, AGGREGATE, State::Pending, "Evaluating targets", None);
+    ctx.github.status(
+        &job.head,
+        AGGREGATE,
+        State::Pending,
+        "Evaluating targets",
+        None,
+    );
 
     let (state, message) = match run_inner(ctx, job) {
         Ok(true) => (JobState::Success, "All targets built".to_string()),
@@ -113,7 +124,8 @@ pub fn run(ctx: &Ctx, job: &Job) {
     };
     // The error's last line is usually the most useful part
     let summary = message.lines().last().unwrap_or_default();
-    ctx.github.status(&job.head, AGGREGATE, gh_state, summary, None);
+    ctx.github
+        .status(&job.head, AGGREGATE, gh_state, summary, None);
     ctx.queue.update(job.id, |j| {
         j.state = state;
         j.finished = Some(super::queue::now());
@@ -139,11 +151,17 @@ fn eval_refs(mirror: &Path, job: &Job) -> Result<(Drvs, Drvs)> {
     let base = match base.map_err(|_| anyhow!("Base evaluation panicked"))? {
         Some(Ok(base)) => base,
         Some(Err(err)) => {
-            warn!("Job {}: base evaluation failed, building everything: {err:#}", job.id);
+            warn!(
+                "Job {}: base evaluation failed, building everything: {err:#}",
+                job.id
+            );
             Drvs::new()
         }
         None => {
-            warn!("Job {}: base {:.8} not found, building everything", job.id, job.base);
+            warn!(
+                "Job {}: base {:.8} not found, building everything",
+                job.id, job.base
+            );
             Drvs::new()
         }
     };
@@ -167,11 +185,21 @@ fn run_inner(ctx: &Ctx, job: &Job) -> Result<bool> {
     for (id, (target, drv)) in &head {
         let unchanged = drv.is_some() && base.get(id).map(|(_, b)| b) == Some(drv);
         if unchanged {
-            ctx.github
-                .status(&job.head, &status_context(target), State::Success, "Unchanged", None);
+            ctx.github.status(
+                &job.head,
+                &status_context(target),
+                State::Success,
+                "Unchanged",
+                None,
+            );
         } else {
-            ctx.github
-                .status(&job.head, &status_context(target), State::Pending, "Queued", None);
+            ctx.github.status(
+                &job.head,
+                &status_context(target),
+                State::Pending,
+                "Queued",
+                None,
+            );
             todo.push((statuses.len(), target, drv.as_deref()));
         }
         statuses.push(TargetStatus {
@@ -198,8 +226,13 @@ fn run_inner(ctx: &Ctx, job: &Job) -> Result<bool> {
         ctx.queue
             .update(job.id, |j| j.targets[idx].log = Some(name.clone()));
         ctx.set_target(job.id, idx, TargetState::Building);
-        ctx.github
-            .status(&job.head, &context, State::Pending, "Building", url.as_deref());
+        ctx.github.status(
+            &job.head,
+            &context,
+            State::Pending,
+            "Building",
+            url.as_deref(),
+        );
 
         match build_one(&log_path, drv) {
             Ok(()) => {
@@ -213,8 +246,13 @@ fn run_inner(ctx: &Ctx, job: &Job) -> Result<bool> {
                     let _ = writeln!(f, "\nlstr: {err:#}");
                 }
                 ctx.set_target(job.id, idx, TargetState::Failure);
-                ctx.github
-                    .status(&job.head, &context, State::Failure, &format!("{err}"), url.as_deref());
+                ctx.github.status(
+                    &job.head,
+                    &context,
+                    State::Failure,
+                    &format!("{err}"),
+                    url.as_deref(),
+                );
                 all_ok = false;
             }
         }
@@ -276,7 +314,10 @@ mod tests {
         }
 
         // PR 1 and the push are retried; PR 2 is retried once, from its newest job
-        let retried: Vec<_> = jobs.iter().filter(|j| j.state == JobState::Queued).collect();
+        let retried: Vec<_> = jobs
+            .iter()
+            .filter(|j| j.state == JobState::Queued)
+            .collect();
         let heads: Vec<_> = retried.iter().map(|j| j.head.as_str()).collect();
         assert_eq!(retried.len(), 3, "{heads:?}");
         for head in ["a", "c", "d"] {
@@ -284,7 +325,13 @@ mod tests {
         }
         assert!(get(running).retried_as.is_some());
         assert_eq!(get(replaced).retried_as, None);
-        assert!(get(replaced).message.as_deref().unwrap().contains("newer job"));
+        assert!(
+            get(replaced)
+                .message
+                .as_deref()
+                .unwrap()
+                .contains("newer job")
+        );
         assert!(get(running).finished.is_some());
 
         // The retries run: the workers get them

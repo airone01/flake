@@ -40,11 +40,21 @@ impl GitHub {
     }
 
     /// Failures are logged, never fatal: a missing status shouldn't kill a build.
-    pub fn status(&self, sha: &str, context: &str, state: State, description: &str, url: Option<&str>) {
+    pub fn status(
+        &self,
+        sha: &str,
+        context: &str,
+        state: State,
+        description: &str,
+        url: Option<&str>,
+    ) {
         // GitHub rejects descriptions over 140 characters
         let description: String = description.chars().take(140).collect();
         let Some(token) = &self.token else {
-            info!("[dry-run] {sha:.8} {context}: {} ({description})", state.as_str());
+            info!(
+                "[dry-run] {sha:.8} {context}: {} ({description})",
+                state.as_str()
+            );
             return;
         };
 
@@ -59,7 +69,10 @@ impl GitHub {
 
         let res = self
             .agent
-            .post(format!("https://api.github.com/repos/{}/statuses/{sha}", self.repo))
+            .post(format!(
+                "https://api.github.com/repos/{}/statuses/{sha}",
+                self.repo
+            ))
             .header("Authorization", format!("Bearer {token}"))
             .header("Accept", "application/vnd.github+json")
             .header("X-GitHub-Api-Version", "2022-11-28")
