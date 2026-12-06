@@ -288,3 +288,64 @@ code {
     }
   }
 }
+
+#secret-popup {
+  background: $p-black;
+  color: $p-white;
+  border: 0.15rem solid $p-darkred;
+  padding: 0 0 0.1rem 0;
+
+  &::backdrop {
+    backdrop-filter: grayscale(75%) blur(4px);
+  }
+
+  & > p {
+    margin: 0;
+    padding: 0.5rem;
+  }
+
+  & > div {
+    display: flex;
+    width: 100%;
+    justify-content: space-evenly;
+  }
+
+  & > div > .b {
+    padding: 0.1rem;
+    text-decoration: none;
+    color: $p-white;
+    background: none;
+    border: none;
+    padding: none;
+    font-size: 1rem;
+    font-family: monospace;
+
+    &::before,
+    &::after {
+      display: inline-block;
+      opacity: 0%;
+      font-weight: bold;
+    }
+    &::before {
+      content: ">";
+      padding-right: 0.5rem;
+    }
+    &::after {
+      content: "<";
+      padding-left: 0.5rem;
+    }
+
+    &:hover,
+    &:focus {
+      &::before,
+      &::after {
+        opacity: 100%;
+      }
+    }
+
+    // border-style: solid;
+    // border-color: $p-blue-gray;
+    // border-width: 1px;
+    // border-radius: 0;
+  }
+}
