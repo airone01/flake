@@ -1,54 +1,7 @@
 {% extends "base.html" %}
 
 {% block content %}
-<!-- <p><a href="{{ get_url(path='@/blog/_index.md') }}">Browse the blog posts</a>.</p> -->
-<p>
-Hi. I'm <a href="https://github.com/airone01">airone01</a>, an aspiring DevOps and full-stack engineer.
-I make stuff and discover cool concepts when I'm bored. I'm also a <em>nixpkgs</em> contributor on my free time.
-</p>
 
-<p>You can think of this website as a testing ground for ideas I had in the shower.</p>
+{{ section.content | safe }}
 
-<h2>Things hosted here</h2>
-
-<small>(in no particular order)</small>
-
-<ul>
-  <li>A <a href="https://searchix.air1.one/">Searchix</a> <a href="https://codeberg.org/alinnow/searchix#searchix">instance</a>: A search engine for Nix packages and options.</li>
-  <li>
-    <a href="https://lstr.air1.one/">LSTR</a>: A home-made CI.
-    <ul><li>
-      I could be using <a href="https://github.com/NixOS/hydra">Hydra</a>, but making my own software is more fun, and I can customize it to my needs.
-    </li></ul>
-  </li>
-  <li>
-    <a href="https://mc.air1.one/">mcheads</a>: A small API for fetching Minecraft skins heads.
-    <ul><li>
-        <a href="https://mc.air1.one/avatar/c418?size=256">https://mc.air1.one/avatar/c418?size=256</a> gives you the 256x256 head of C418.
-    </li></ul>
-  </li>
-  <li>An <a href="https://anubis.techaro.lol/">Anubis</a> instance.</li>
-  <li>A Wireguard site-to-site configuration, with NGINX and Traefik instances to serve everything I host. It all goes through Anubis.</li>
-</ul>
-
-<h2>Other things I made</h2>
-
-<small>(in no particular order still)</small>
-
-<ul>
-  <li>
-    <a href="https://github.com/airone01/flake">flake</a>: My flake, a messy arrangement of Nix configurations, packages, and source code.
-    <ul><li>
-      Pretty much every computer and server I own runs NixOS and is configured and managed via this repository. Even this website.
-    </li></ul>
-  </li>
-  <li><a href="https://github.com/airone01/flake/tree/main/pkgs/fmath">fmath</a>: A small TUI application for training quick math tricks.</li>
-  <li>
-    <a href="https://github.com/airone01/ft">ft</a>: A monorepo of all the student projects I made at <a href="https://www.42network.org/">42</a>.
-    <!-- Some of the notable projects are: -->
-    <!-- <ul> -->
-    <!--   <li><a href></a></li> -->
-    <!-- </ul> -->
-  </li>
-</ul>
 {% endblock content %}

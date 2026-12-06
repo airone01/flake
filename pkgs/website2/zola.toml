@@ -8,6 +8,7 @@ compile_sass = true
 build_search_index = true
 
 [markdown]
+github_alerts = true
 
 [markdown.highlighting]
 theme = "catppuccin-mocha"
