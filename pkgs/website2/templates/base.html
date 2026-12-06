@@ -24,11 +24,21 @@
 		  	</div>
 
         <p id="k">
-          ↑↑↓↓←→←→AB
+          ↑↑↓↓←→←→BA
         </p>
 		  </section>
     </main>
 
     <footer>Running on Zola {{ zola_version }}</footer>
+
+    <div id="secret-popup" popover>
+      <p>This action will take you to a website I like.</p>
+      <div>
+        <a class="b" target="_blank" rel="noopener noreferrer" href="https://www.youtube.com/watch?v=xMHJGd3wwZk">Get me there</a>
+        <button class="b" popovertarget="secret-popup">Nevermind…</button>
+      </div>
+    </div>
 	</body>
+
+  <script src="{{ get_url(path="konami.js", trailing_slash=false) }}"></script>
 </html>
