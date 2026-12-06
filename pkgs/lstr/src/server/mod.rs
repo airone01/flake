@@ -22,7 +22,7 @@ use std::{
 use anyhow::{Context as _, Result};
 use log::{info, warn};
 
-pub use self::github::App;
+pub use self::github::{App, Urls};
 use self::{auth::OAuth, db::Db, github::GitHub, queue::Queue};
 
 pub struct Config {
@@ -34,6 +34,7 @@ pub struct Config {
     pub app: Option<App>,
     /// GitHub logins of the admins, who approve repositories
     pub admins: Vec<String>,
+    pub urls: Urls,
     pub jobs: usize,
     pub public_url: Option<String>,
     /// GitHub OAuth app; without it, nobody can sign in
@@ -90,9 +91,12 @@ pub fn serve(cfg: Config) -> Result<()> {
         info!("Removed {n} expired sessions");
     }
     let oauth = match (&cfg.oauth, &cfg.public_url) {
-        (Some((id, secret)), Some(url)) => {
-            Some(Arc::new(OAuth::new(id.clone(), secret.clone(), url)))
-        }
+        (Some((id, secret)), Some(url)) => Some(Arc::new(OAuth::new(
+            id.clone(),
+            secret.clone(),
+            url,
+            cfg.urls.clone(),
+        ))),
         (Some(_), None) => {
             warn!("GitHub sign-in needs --public-url for its callback: disabled");
             None
@@ -104,7 +108,7 @@ pub fn serve(cfg: Config) -> Result<()> {
     };
 
     let mut cfg = cfg;
-    let github = Arc::new(GitHub::new(cfg.app.take()));
+    let github = Arc::new(GitHub::new(cfg.app.take(), cfg.urls.clone()));
     if !github.enabled() {
         warn!("No GitHub App: statuses will only be logged");
     }

@@ -129,6 +129,18 @@ enum Commands {
         )]
         github_app_slug: Option<String>,
         #[arg(
+            long,
+            default_value = "https://github.com",
+            help = "GitHub's web URL, for sign-in and clones"
+        )]
+        github_url: String,
+        #[arg(
+            long,
+            default_value = "https://api.github.com",
+            help = "GitHub's API URL"
+        )]
+        github_api_url: String,
+        #[arg(
             long = "admin",
             value_name = "LOGIN",
             help = "GitHub login of an admin, who approves repositories; repeatable"
@@ -279,6 +291,8 @@ fn run(args: Cli) -> Result<()> {
             github_app_id,
             github_app_key_file,
             github_app_slug,
+            github_url,
+            github_api_url,
             admins,
             jobs,
             public_url,
@@ -297,6 +311,7 @@ fn run(args: Cli) -> Result<()> {
                 _ => None,
             },
             admins,
+            urls: server::Urls::new(&github_url, &github_api_url),
             jobs,
             public_url,
             oauth: match (github_client_id, github_client_secret_file) {

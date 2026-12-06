@@ -214,7 +214,7 @@ fn run_inner(ctx: &Ctx, github: &Statuses, repo: &Repo, job: &Job) -> Result<boo
         let _guard = ctx.fetch_lock.lock().unwrap();
         fetch(
             &mirror,
-            &format!("https://github.com/{}.git", repo.full_name),
+            &ctx.cfg.urls.clone_url(&repo.full_name),
             MIRROR_REFSPECS,
         )?;
     }
@@ -347,7 +347,7 @@ mod tests {
         };
 
         // dry-run: statuses are only logged
-        let github = GitHub::new(None);
+        let github = GitHub::new(None, Default::default());
         let db = Db::in_memory().unwrap();
         let info = crate::server::db::RepoInfo {
             id: 1,
@@ -398,7 +398,7 @@ mod tests {
         // The repository was never approved
         let db = Db::in_memory().unwrap();
         let q = Queue::new(dir.path().to_path_buf());
-        recover(&q, &GitHub::new(None), &db);
+        recover(&q, &GitHub::new(None, Default::default()), &db);
         let jobs = q.snapshot();
         assert_eq!(jobs.len(), 1, "not retried");
         assert_eq!(jobs[0].id, id);

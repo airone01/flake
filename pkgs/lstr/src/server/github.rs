@@ -11,7 +11,36 @@ use serde_json::json;
 
 use super::{db::RepoInfo, queue::now};
 
-const API: &str = "https://api.github.com";
+/// Where GitHub is. Tests point these at a fake.
+#[derive(Debug, Clone)]
+pub struct Urls {
+    /// e.g. `https://github.com`: OAuth, app pages, clones
+    pub web: String,
+    /// e.g. `https://api.github.com`
+    pub api: String,
+}
+
+impl Default for Urls {
+    fn default() -> Self {
+        Self {
+            web: "https://github.com".into(),
+            api: "https://api.github.com".into(),
+        }
+    }
+}
+
+impl Urls {
+    pub fn new(web: &str, api: &str) -> Self {
+        Self {
+            web: web.trim_end_matches('/').into(),
+            api: api.trim_end_matches('/').into(),
+        }
+    }
+
+    pub fn clone_url(&self, full_name: &str) -> String {
+        format!("{}/{full_name}.git", self.web)
+    }
+}
 
 #[derive(Debug, Clone, Copy)]
 pub enum State {
@@ -85,13 +114,14 @@ const PAGE: usize = 100;
 /// Without an app, statuses are only logged.
 pub struct GitHub {
     app: Option<App>,
+    urls: Urls,
     agent: ureq::Agent,
     /// installation id → (token, expiry)
     tokens: Mutex<HashMap<i64, (String, u64)>>,
 }
 
 impl GitHub {
-    pub fn new(app: Option<App>) -> Self {
+    pub fn new(app: Option<App>, urls: Urls) -> Self {
         // A slow GitHub must not hold up builds, or startup
         let agent = ureq::Agent::config_builder()
             .timeout_global(Some(Duration::from_secs(15)))
@@ -99,6 +129,7 @@ impl GitHub {
             .into();
         Self {
             app,
+            urls,
             agent,
             tokens: Mutex::new(HashMap::new()),
         }
@@ -112,7 +143,7 @@ impl GitHub {
     pub fn install_url(&self) -> Option<String> {
         self.app
             .as_ref()
-            .map(|a| format!("https://github.com/apps/{}/installations/new", a.slug))
+            .map(|a| format!("{}/apps/{}/installations/new", self.urls.web, a.slug))
     }
 
     /// Authenticates as the app itself, for the `/app` endpoints.
@@ -156,7 +187,10 @@ impl GitHub {
         }
         let token: InstallationToken = self
             .post(
-                &format!("{API}/app/installations/{installation}/access_tokens"),
+                &format!(
+                    "{}/app/installations/{installation}/access_tokens",
+                    self.urls.api
+                ),
                 &self.jwt(app)?,
             )
             .send_empty()
@@ -180,7 +214,10 @@ impl GitHub {
         for page in 1.. {
             let batch: Vec<Installation> = self
                 .get(
-                    &format!("{API}/app/installations?per_page={PAGE}&page={page}"),
+                    &format!(
+                        "{}/app/installations?per_page={PAGE}&page={page}",
+                        self.urls.api
+                    ),
                     &jwt,
                 )
                 .call()
@@ -201,7 +238,10 @@ impl GitHub {
             for page in 1.. {
                 let batch: InstallationRepos = self
                     .get(
-                        &format!("{API}/installation/repositories?per_page={PAGE}&page={page}"),
+                        &format!(
+                            "{}/installation/repositories?per_page={PAGE}&page={page}",
+                            self.urls.api
+                        ),
                         &token,
                     )
                     .call()
@@ -273,7 +313,13 @@ impl Statuses<'_> {
             .installation_token(app, installation)
             .and_then(|token| {
                 self.github
-                    .post(&format!("{API}/repos/{}/statuses/{sha}", self.repo), &token)
+                    .post(
+                        &format!(
+                            "{}/repos/{}/statuses/{sha}",
+                            self.github.urls.api, self.repo
+                        ),
+                        &token,
+                    )
                     .send_json(&body)
                     .map_err(Into::into)
             });
@@ -292,7 +338,7 @@ mod tests {
 
     #[test]
     fn dry_run_without_app() {
-        let gh = GitHub::new(None);
+        let gh = GitHub::new(None, Urls::default());
         assert!(!gh.enabled());
         assert_eq!(gh.install_url(), None);
         assert!(gh.installations().unwrap().is_empty());
