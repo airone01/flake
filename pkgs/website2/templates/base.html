@@ -8,19 +8,23 @@
     <link rel="stylesheet" href="{{ get_url(path="style.css", trailing_slash=false) | safe }}">
 	</head>
 
-	<body class="tcontainer">
-		<section>
-      <h1 class="title">
-        <img src="https://github.com/airone01.png" /> Website Among the Websites
-      </h1>
+	<body>
+    <main class="tcontainer">
+		  <section>
+        <h1 class="title">
+          <a href="{{ get_url(path='/') }}"><img src="https://github.com/airone01.png" /></a> Website Among the Websites
+        </h1>
 
-			<div class="container">
-				{% block content %} {% endblock content %}
-			</div>
+		  	<div class="container">
+		  		{% block content %} {% endblock content %}
+		  	</div>
 
-      <p id="k">
-        ↑↑↓↓←→←→AB
-      </p>
-		</section>
+        <p id="k">
+          ↑↑↓↓←→←→AB
+        </p>
+		  </section>
+    </main>
+
+    <footer>Running on Zola {{ zola_version }}</footer>
 	</body>
 </html>
