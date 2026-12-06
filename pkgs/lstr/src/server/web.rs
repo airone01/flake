@@ -217,18 +217,26 @@ async fn github_webhook(
 ) -> Response {
     let header = |name: &str| headers.get(name).and_then(|v| v.to_str().ok());
     if !webhook::verify(&state.cfg.secret, &body, header("X-Hub-Signature-256")) {
-        warn!("Rejected webhook with a bad signature");
+        warn!(
+            "Rejected webhook ({}) with a bad signature",
+            header("X-GitHub-Delivery").unwrap_or("-")
+        );
         return (StatusCode::UNAUTHORIZED, "bad signature\n").into_response();
     }
     let event = header("X-GitHub-Event").unwrap_or_default().to_string();
+    // Matches GitHub's "Recent Deliveries"
+    let delivery = header("X-GitHub-Delivery").unwrap_or("-");
     match webhook::parse(&event, &body).and_then(|e| handle_event(&state, e)) {
         Ok(Handled::Queued(id)) => {
-            info!("Queued job {id} from '{event}'");
+            info!("Webhook '{event}' ({delivery}): queued job {id}");
             (StatusCode::ACCEPTED, format!("queued {id}\n")).into_response()
         }
-        Ok(Handled::Done(what)) => (StatusCode::OK, format!("{what}\n")).into_response(),
+        Ok(Handled::Done(what)) => {
+            info!("Webhook '{event}' ({delivery}): {what}");
+            (StatusCode::OK, format!("{what}\n")).into_response()
+        }
         Err(err) => {
-            warn!("Bad '{event}' webhook: {err:#}");
+            warn!("Bad '{event}' webhook ({delivery}): {err:#}");
             (StatusCode::BAD_REQUEST, format!("{err:#}\n")).into_response()
         }
     }
@@ -790,6 +798,7 @@ mod tests {
             secret: b"hook".to_vec(),
             app: None,
             admins: vec!["Boss".into()],
+            urls: Default::default(),
             jobs: 1,
             public_url: Some("https://lstr.test".into()),
             oauth: Some(("client".into(), "shh".into())),
@@ -799,11 +808,12 @@ mod tests {
                 "client".into(),
                 "shh".into(),
                 "https://lstr.test",
+                Default::default(),
             ))),
             cfg: Arc::new(cfg),
             queue: Queue::new(dir.path().to_path_buf()),
             db: Arc::new(Db::in_memory().unwrap()),
-            github: Arc::new(GitHub::new(None)),
+            github: Arc::new(GitHub::new(None, Default::default())),
         };
         Env { _dir: dir, state }
     }

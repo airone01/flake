@@ -93,10 +93,18 @@
     );
 
     checks = forAllSystems (
-      system: {
-        formatting = treefmtEval.${system}.config.build.check self;
-        pre-commit = gitHooks.${system};
-      }
+      system:
+        {
+          formatting = treefmtEval.${system}.config.build.check self;
+          pre-commit = gitHooks.${system};
+        }
+        # A VM test; aarch64 builders would need KVM
+        // nixpkgs.lib.optionalAttrs (system == "x86_64-linux") {
+          lstr-e2e = import ./pkgs/lstr/tests/e2e.nix {
+            pkgs = nixpkgs.legacyPackages.${system};
+            inherit (self.packages.${system}) lstr;
+          };
+        }
     );
 
     devShells = forAllSystems (system: let

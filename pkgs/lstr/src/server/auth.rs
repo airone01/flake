@@ -10,13 +10,17 @@ use std::time::Duration;
 use anyhow::{Context as _, Result, bail};
 use serde::Deserialize;
 
-use super::db::{GitHubProfile, User};
+use super::{
+    db::{GitHubProfile, User},
+    github::Urls,
+};
 
 pub struct OAuth {
     pub client_id: String,
     client_secret: String,
     /// `<public url>/auth/github/callback`, must match the OAuth app
     pub redirect_uri: String,
+    urls: Urls,
     agent: ureq::Agent,
 }
 
@@ -40,7 +44,7 @@ struct TokenResponse {
 }
 
 impl OAuth {
-    pub fn new(client_id: String, client_secret: String, public_url: &str) -> Self {
+    pub fn new(client_id: String, client_secret: String, public_url: &str, urls: Urls) -> Self {
         let agent = ureq::Agent::config_builder()
             .timeout_global(Some(Duration::from_secs(15)))
             .build()
@@ -49,6 +53,7 @@ impl OAuth {
             client_id,
             client_secret,
             redirect_uri: format!("{}/auth/github/callback", public_url.trim_end_matches('/')),
+            urls,
             agent,
         }
     }
@@ -56,7 +61,8 @@ impl OAuth {
     /// Where to send the browser. No scope: only the public profile is read.
     pub fn authorize_url(&self, state: &str) -> String {
         format!(
-            "https://github.com/login/oauth/authorize?client_id={}&redirect_uri={}&state={}&allow_signup=true",
+            "{}/login/oauth/authorize?client_id={}&redirect_uri={}&state={}&allow_signup=true",
+            self.urls.web,
             encode(&self.client_id),
             encode(&self.redirect_uri),
             encode(state)
@@ -67,7 +73,7 @@ impl OAuth {
     pub fn profile(&self, code: &str) -> Result<GitHubProfile> {
         let token: TokenResponse = self
             .agent
-            .post("https://github.com/login/oauth/access_token")
+            .post(format!("{}/login/oauth/access_token", self.urls.web))
             .header("Accept", "application/json")
             .header("User-Agent", "LSTR")
             .send_form([
@@ -91,7 +97,7 @@ impl OAuth {
         };
 
         self.agent
-            .get("https://api.github.com/user")
+            .get(format!("{}/user", self.urls.api))
             .header("Authorization", format!("Bearer {access_token}"))
             .header("Accept", "application/vnd.github+json")
             .header("User-Agent", "LSTR")
@@ -141,7 +147,16 @@ mod tests {
 
     #[test]
     fn authorize_url_is_encoded() {
-        let o = OAuth::new("id".into(), "secret".into(), "https://lstr.air1.one/");
+        let o = OAuth::new(
+            "id".into(),
+            "secret".into(),
+            "https://lstr.air1.one/",
+            Urls::default(),
+        );
+        assert!(
+            o.authorize_url("s")
+                .starts_with("https://github.com/login/oauth/authorize?")
+        );
         assert_eq!(o.redirect_uri, "https://lstr.air1.one/auth/github/callback");
         let url = o.authorize_url("a b&c");
         assert!(
