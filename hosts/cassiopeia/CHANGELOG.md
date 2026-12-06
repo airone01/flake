@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.0](https://github.com/airone01/flake/compare/cassiopeia-v1.1.0...cassiopeia-v1.2.0) (2026-12-06)
+
+
+### Features
+
+* **lstr:** http server and webhook support ([affa804](https://github.com/airone01/flake/commit/affa804cbb43bb27e2054dd261d506fd06fc0749))
+
 ## [1.1.0](https://github.com/airone01/flake/compare/cassiopeia-v1.0.0...cassiopeia-v1.1.0) (2026-12-03)
 
 

@@ -1,5 +1,20 @@
 # Changelog
 
+## [14.5.0](https://github.com/airone01/flake/compare/flake-v14.4.0...flake-v14.5.0) (2026-12-06)
+
+
+### Features
+
+* **fmath:** init at 0.1.0 ([cdf6101](https://github.com/airone01/flake/commit/cdf61012635cde9f5a5d410ef06d6950ffdf220a))
+* **lstr:** auth, rewrite with axum ([6f3b187](https://github.com/airone01/flake/commit/6f3b1877a03cddc093b6b146a74933ba6dfc5159))
+* **lstr:** http server and webhook support ([affa804](https://github.com/airone01/flake/commit/affa804cbb43bb27e2054dd261d506fd06fc0749))
+* **lstr:** per-user configuration ([b5ab943](https://github.com/airone01/flake/commit/b5ab9430f7fa7c726861bad00f73be9cf83815d7))
+
+
+### Bug Fixes
+
+* **flake:** tmp files for sshd ([1e69a2e](https://github.com/airone01/flake/commit/1e69a2e60730cd1247be87ecb20c5247e69ed19b))
+
 ## [14.4.0](https://github.com/airone01/flake/compare/flake-v14.3.0...flake-v14.4.0) (2026-12-03)
 
 
