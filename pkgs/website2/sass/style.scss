@@ -99,6 +99,11 @@ section {
   }
 }
 
+.connection-indicator {
+  font-size: 0.95rem;
+  opacity: 50%;
+}
+
 footer {
   display: flex;
   align-items: center;
@@ -183,6 +188,7 @@ em {
   flex-direction: column;
   justify-content: center;
   align-items: center;
+  gap: 1rem;
 
   @media (min-width: 640px) {
     max-width: 640px;
