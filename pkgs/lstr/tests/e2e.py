@@ -68,7 +68,11 @@ def statuses(sha: str) -> dict:
     return final
 
 
-def flake(a: str = '"echo A1 > $out"', b: str = '"echo B1 > $out"') -> str:
+def flake(
+    a: str = '"echo A1 > $out"',
+    b: str = '"echo B1 > $out"',
+    check: str = '"echo ok > $out"',
+) -> str:
     """A flake without inputs, so it evaluates and builds offline. Its
     nixosConfiguration is just the attributes LSTR reads."""
     return """{
@@ -84,13 +88,14 @@ def flake(a: str = '"echo A1 > $out"', b: str = '"echo B1 > $out"') -> str:
       a = mk "a" (A);
       b = mk "b" (B);
     };
+    checks.${system}.c = mk "c" (C);
     nixosConfigurations.machine = {
       pkgs.stdenv.hostPlatform.system = system;
       config.system.build.toplevel = mk "machine" "echo M > $out";
     };
   };
 }
-""".replace("SYSTEM", SYSTEM).replace("(A)", f"({a})").replace("(B)", f"({b})")
+""".replace("SYSTEM", SYSTEM).replace("(A)", f"({a})").replace("(B)", f"({b})").replace("(C)", f"({check})")
 
 
 def commit(message: str, content: str) -> str:
@@ -156,6 +161,7 @@ with subtest("a push builds what changed and reports it"):
     assert (b["state"], b["description"]) == ("success", "Built"), b
     assert st[f"LSTR/packages/{SYSTEM}/a"]["description"] == "Unchanged", st
     assert st["LSTR/nixosConfigurations/machine"]["description"] == "Unchanged", st
+    assert st[f"LSTR/checks/{SYSTEM}/c"]["description"] == "Unchanged", st
     log_url = f"/jobs/{job['id']}/packages_{SYSTEM}_b.log"
     assert b["target_url"] == LSTR + log_url, b
     assert "nix build" in get(LSTR + log_url)
@@ -169,6 +175,15 @@ with subtest("build failures fail the commit, with the error in the log"):
     assert st[f"LSTR/packages/{SYSTEM}/a"]["state"] == "failure", st
     assert st[f"LSTR/packages/{SYSTEM}/b"]["description"] == "Unchanged", st
     assert "boom" in get(f"{LSTR}/jobs/{job['id']}/packages_{SYSTEM}_a.log")
+
+with subtest("checks are built, and failing ones fail the commit"):
+    c2b = commit("failing check", flake(a='"echo boom >&2; exit 1"', b='"echo B2 > $out"', check='"echo check failed >&2; exit 1"'))
+    job = wait_job(queued(push(c2, c2b)))
+    assert job["state"] == "failure", job
+    st = statuses(c2b)
+    assert st[f"LSTR/checks/{SYSTEM}/c"]["state"] == "failure", st
+    assert "check failed" in get(f"{LSTR}/jobs/{job['id']}/checks_{SYSTEM}_c.log")
+    c2 = commit("fixed check", flake(a='"echo boom >&2; exit 1"', b='"echo B2 > $out"'))
 
 with subtest("evaluation is pure: a flake can't read LSTR's secrets"):
     c3 = commit("read a secret", flake(a='builtins.readFile "/run/credentials/lstr.service/webhook_secret"'))

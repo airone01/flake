@@ -33,8 +33,13 @@ let
     _: cfg:
     cfg.pkgs.stdenv.hostPlatform.system
   ) (outputs.nixosConfigurations or {});
+
+  checks = builtins.mapAttrs (
+    system: sysChecks:
+    builtins.attrNames sysChecks
+  ) (outputs.checks or {});
 in {
-  inherit packages nixosConfigurations;
+  inherit packages nixosConfigurations checks;
 }
 ",
         );
@@ -90,10 +95,11 @@ pub struct Target {
 
 impl Target {
     /// Stable identifier, used for status contexts and log file names.
-    /// Packages exist once per system, so the system is part of their id.
+    /// Packages and checks exist once per system, so the system is part of
+    /// their id.
     pub fn id(&self) -> String {
         match (&self.target_type, &self.system) {
-            (DerivType::Package, Some(system)) => {
+            (t, Some(system)) if t.per_system() => {
                 format!("{}/{system}/{}", self.target_type.as_str(), self.name)
             }
             _ => format!("{}/{}", self.target_type.as_str(), self.name),
@@ -118,18 +124,24 @@ fn parse_targets(targets_json: &str) -> Result<Vec<Target>> {
         });
     }
 
-    for (system, names) in targets["packages"].as_object().into_iter().flatten() {
-        for name in names
-            .as_array()
+    for target_type in [DerivType::Package, DerivType::Check] {
+        for (system, names) in targets[target_type.as_str()]
+            .as_object()
             .into_iter()
             .flatten()
-            .filter_map(Value::as_str)
         {
-            out.push(Target {
-                target_type: DerivType::Package,
-                name: name.to_string(),
-                system: Some(system.clone()),
-            });
+            for name in names
+                .as_array()
+                .into_iter()
+                .flatten()
+                .filter_map(Value::as_str)
+            {
+                out.push(Target {
+                    target_type: target_type.clone(),
+                    name: name.to_string(),
+                    system: Some(system.clone()),
+                });
+            }
         }
     }
 
@@ -212,4 +224,38 @@ pub fn diff_available_targets(
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lists_checks_per_system() {
+        let targets = parse_targets(
+            r#"{
+              "nixosConfigurations": {"cetus": "x86_64-linux"},
+              "packages": {"x86_64-linux": ["lstr"]},
+              "checks": {"x86_64-linux": ["e2e"], "aarch64-linux": ["e2e"]}
+            }"#,
+        )
+        .unwrap();
+        let ids: Vec<_> = targets.iter().map(Target::id).collect();
+        assert_eq!(
+            ids,
+            [
+                "nixosConfigurations/cetus",
+                "packages/x86_64-linux/lstr",
+                "checks/aarch64-linux/e2e",
+                "checks/x86_64-linux/e2e",
+            ]
+        );
+        let matrix: Value =
+            serde_json::from_str(&ci_matrix(r#"{"checks": {"aarch64-linux": ["e2e"]}}"#).unwrap())
+                .unwrap();
+        assert_eq!(
+            matrix["include"][0],
+            json!({"type": "checks", "target": "e2e", "system": "aarch64-linux", "os": "ubuntu-24.04-arm"})
+        );
+    }
 }

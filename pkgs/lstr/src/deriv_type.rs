@@ -17,6 +17,13 @@ pub enum DerivType {
         serialize = "n"
     )]
     NixosConfiguration,
+    #[strum(
+        ascii_case_insensitive,
+        serialize = "checks",
+        serialize = "check",
+        serialize = "c"
+    )]
+    Check,
 }
 
 impl DerivType {
@@ -24,7 +31,13 @@ impl DerivType {
         match self {
             DerivType::Package => "packages",
             DerivType::NixosConfiguration => "nixosConfigurations",
+            DerivType::Check => "checks",
         }
+    }
+
+    /// Packages and checks exist once per system.
+    pub fn per_system(&self) -> bool {
+        matches!(self, DerivType::Package | DerivType::Check)
     }
 
     pub fn to_string(&self) -> String {
@@ -62,5 +75,7 @@ mod tests {
             DerivType::from_str("n").unwrap(),
             DerivType::NixosConfiguration
         );
+        assert_eq!(DerivType::from_str("check").unwrap(), DerivType::Check);
+        assert_eq!(DerivType::Check.as_str(), "checks");
     }
 }
