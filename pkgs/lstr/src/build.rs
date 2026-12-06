@@ -18,6 +18,15 @@ fn gen_build_package(path: &Path, target: &str, system: &str) -> Command {
     cmd
 }
 
+fn gen_build_check(path: &Path, target: &str, system: &str) -> Command {
+    let mut cmd = Command::new("nix");
+    cmd.current_dir(path)
+        .arg("build")
+        .arg("--no-link")
+        .arg(format!(".#checks.{system}.{target}"));
+    cmd
+}
+
 fn gen_build_nixos_configuration(path: &Path, target: &str, _system: &str) -> Command {
     let mut cmd = Command::new("nix");
     cmd.current_dir(path)
@@ -66,6 +75,7 @@ pub fn build_target(
     let mut cmd = (match target_type {
         DerivType::Package => gen_build_package,
         DerivType::NixosConfiguration => gen_build_nixos_configuration,
+        DerivType::Check => gen_build_check,
     })(repo_dir, target, system);
 
     // Output goes to the terminal or the log file, so only exit status matters here

@@ -10,6 +10,15 @@ use crate::diff::{log_diff, pretty_json};
 use crate::git::{checkout, resolve};
 
 fn gen_eval_package(path: &Path, target: &str, system: Option<&str>) -> Command {
+    gen_eval_per_system("packages", path, target, system)
+}
+
+fn gen_eval_check(path: &Path, target: &str, system: Option<&str>) -> Command {
+    gen_eval_per_system("checks", path, target, system)
+}
+
+/// `<output>.<system>.<target>`, for packages and checks.
+fn gen_eval_per_system(output: &str, path: &Path, target: &str, system: Option<&str>) -> Command {
     let system = system.map_or_else(
         || "builtins.currentSystem".to_string(),
         |s| format!("\"{s}\""),
@@ -25,7 +34,7 @@ let
   flake = builtins.getFlake (toString ./.);
   system_name = \"{target}\";
 in
-  flake.outputs.packages.${{{system}}}.${{system_name}}.drvPath
+  flake.outputs.{output}.${{{system}}}.${{system_name}}.drvPath
 ",
         ));
     cmd
@@ -63,6 +72,7 @@ fn eval_one_target(
     let out = (match target_type {
         DerivType::Package => gen_eval_package,
         DerivType::NixosConfiguration => gen_eval_nixos_configuration,
+        DerivType::Check => gen_eval_check,
     })(&tmp_path, target, system)
     .output()
     .context("Failed to run `nix eval`")?;
