@@ -1,4 +1,11 @@
-{pkgs, ...}: {
+{
+  config,
+  lib,
+  pkgs,
+  ...
+}: let
+  mesh = import ../../mods/net/mesh/lib.nix {inherit lib;};
+in {
   imports = [
     ../../mods/user-env.nix
     ../../mods/sys/virt.nix
@@ -12,9 +19,7 @@
     (import ../../mods/srv/gitea.nix {enableAnubis = true;})
     (import ../../mods/srv/searchix.nix {enableAnubis = true;})
     ../../mods/srv/mcheads.nix
-    (import ../../mods/srv/wireguard-client.nix {
-      herculesPublicKey = "j9diCNMlehtrvDgCnQfMS0qI2Q/b7Wbo5HRBIUSMUV4=";
-    })
+    (import ../../mods/net/mesh {})
     ../../mods/srv/lstr.nix
   ];
 
@@ -23,6 +28,13 @@
     hostId = "c2bd1785";
 
     interfaces.eno1.wakeOnLan.enable = true;
+
+    # Behind Hercules' traefik, reachable from the mesh only
+    firewall.interfaces = mesh.allowTCP config.networking.hostName [
+      3031 # Anubis (gitea)
+      3033 # Anubis (searchix)
+      8080 # MCHeads
+    ];
   };
   system.stateVersion = "25.05"; # never change this
   time.timeZone = "Europe/Paris";

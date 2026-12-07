@@ -1,7 +1,7 @@
 # feature: LSTR CI website. People sign in with GitHub and add their
 # repositories by installing the LSTR GitHub App on them; once an admin
 # approves a repository, its pushes and PRs are built and reported as commit
-# statuses. Exposed through Hercules' traefik over WireGuard.
+# statuses. Exposed through Hercules' traefik over the mesh (mods/net/mesh).
 #
 # Setup, in the GitHub App's settings (github.com/settings/apps/<slug>):
 #   1. Webhook URL https://lstr.air1.one/webhook, with a secret
@@ -21,7 +21,12 @@
 #   6. Set `githubApp` below, then require the `LSTR` status on main.
 #
 # The service itself is pkgs/lstr/module.nix.
-{config, ...}: let
+{
+  config,
+  lib,
+  ...
+}: let
+  mesh = import ../net/mesh/lib.nix {inherit lib;};
   port = 8433;
   secret = name: config.sops.secrets."lstr/${name}".path;
 in {
@@ -29,7 +34,7 @@ in {
 
   services.lstr = {
     enable = true;
-    # only reachable on wg0, see the firewall below
+    # only reachable from the mesh, see the firewall below
     listen = "0.0.0.0:${toString port}";
     publicUrl = "https://lstr.air1.one";
     # their own repositories need no approval
@@ -47,7 +52,7 @@ in {
   };
 
   # Hercules reaches it through the tunnel only
-  networking.firewall.interfaces.wg0.allowedTCPPorts = [port];
+  networking.firewall.interfaces = mesh.allowTCP config.networking.hostName [port];
 
   sops.secrets = {
     "lstr/webhook_secret".sopsFile = ../../secrets/lstr.yaml;

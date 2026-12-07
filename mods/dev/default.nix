@@ -66,6 +66,7 @@
     nmap
     onefetch
     ripgrep
+    wireguard-tools
 
     # LLMs
     claude-code

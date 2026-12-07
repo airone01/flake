@@ -6,6 +6,7 @@
     ../../mods/hardware/dualsense.nix
     ../../mods/hardware/flipper.nix
     ../../mods/sys/virt.nix
+    (import ../../mods/net/mesh {})
   ];
 
   programs.niri.package = pkgs.niri.override {
