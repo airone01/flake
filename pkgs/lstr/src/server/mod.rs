@@ -4,6 +4,7 @@
 //! list → changed → build locally and report commit statuses.
 
 mod auth;
+mod builder;
 mod db;
 mod github;
 mod html;
