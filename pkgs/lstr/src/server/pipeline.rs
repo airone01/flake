@@ -1,16 +1,16 @@
-use std::{fs::File, io::Write as _, path::Path, sync::Mutex, thread};
+use std::{fs, path::Path, sync::Mutex, thread};
 
-use anyhow::{Context as _, Result, anyhow, bail};
+use anyhow::{Result, anyhow};
 use log::{error, info, warn};
 
 use super::{
     Config,
+    builder::{self, Report, Todo},
     db::{Db, Repo, RepoState},
     github::{GitHub, State, Statuses},
     queue::{Job, JobState, Queue, TargetState, TargetStatus},
 };
 use crate::{
-    build::build_drv,
     drvs::{Drvs, eval_drvs},
     git::{MIRROR_REFSPECS, fetch, resolve},
     targets::Target,
@@ -259,57 +259,95 @@ fn run_inner(ctx: &Ctx, github: &Statuses, repo: &Repo, job: &Job) -> Result<boo
     ctx.queue.update(job.id, |j| j.targets = statuses);
 
     let job_dir = ctx.queue.job_dir(job.id);
-    let mut all_ok = true;
+    let mut report = Reporter {
+        ctx,
+        github,
+        job: job.id,
+        head: &job.head,
+        targets: Vec::new(),
+        all_ok: true,
+    };
 
+    let mut builds = Vec::new();
     for (idx, t, drv) in todo {
-        let context = status_context(t);
         let name = Ctx::log_name(t);
-        let log_path = job_dir.join(&name);
-        let url = ctx.log_url(job.id, &name);
+        let log = job_dir.join(&name);
         ctx.queue
             .update(job.id, |j| j.targets[idx].log = Some(name.clone()));
-        ctx.set_target(job.id, idx, TargetState::Building);
-        github.status(
-            &job.head,
-            &context,
-            State::Pending,
-            "Building",
-            url.as_deref(),
-        );
-
-        match build_one(&log_path, drv) {
-            Ok(()) => {
-                ctx.set_target(job.id, idx, TargetState::Success);
-                github.status(&job.head, &context, State::Success, "Built", url.as_deref());
+        report.targets.push(Reported {
+            idx,
+            context: status_context(t),
+            url: ctx.log_url(job.id, &name),
+        });
+        let todo = Todo {
+            idx,
+            id: t.id(),
+            drv: drv.unwrap_or_default().to_string(),
+            log,
+        };
+        if drv.is_some() {
+            builds.push(todo);
+        } else {
+            if let Err(err) = fs::write(&todo.log, "LSTR: Evaluation failed\n") {
+                warn!("Job {}: failed to write {name}: {err}", job.id);
             }
-            Err(err) => {
-                // Keep the error next to the build output
-                if let Ok(mut f) = File::options().create(true).append(true).open(&log_path) {
-                    let _ = writeln!(f, "\nLSTR: {err:#}");
-                }
-                ctx.set_target(job.id, idx, TargetState::Failure);
-                github.status(
-                    &job.head,
-                    &context,
-                    State::Failure,
-                    &format!("{err}"),
-                    url.as_deref(),
-                );
-                all_ok = false;
-            }
+            report.done(&todo, Err("Evaluation failed".into()));
         }
     }
 
-    Ok(all_ok)
+    builder::build(&job_dir, &builds, &mut report)?;
+    Ok(report.all_ok)
 }
 
-fn build_one(log_path: &Path, drv: Option<&str>) -> Result<()> {
-    let log = File::create(log_path)
-        .with_context(|| format!("Failed to create '{}'", log_path.display()))?;
-    let Some(drv) = drv else {
-        bail!("Evaluation failed");
-    };
-    build_drv(drv, &log)
+struct Reported {
+    idx: usize,
+    context: String,
+    url: Option<String>,
+}
+
+/// Turns the build's progress into job states and commit statuses.
+struct Reporter<'a> {
+    ctx: &'a Ctx<'a>,
+    github: &'a Statuses<'a>,
+    job: u64,
+    head: &'a str,
+    targets: Vec<Reported>,
+    all_ok: bool,
+}
+
+impl Reporter<'_> {
+    fn target(&self, todo: &Todo) -> &Reported {
+        self.targets
+            .iter()
+            .find(|r| r.idx == todo.idx)
+            .expect("every todo is reported")
+    }
+}
+
+impl Report for Reporter<'_> {
+    fn building(&mut self, todo: &Todo) {
+        let r = self.target(todo);
+        self.ctx.set_target(self.job, r.idx, TargetState::Building);
+        self.github.status(
+            self.head,
+            &r.context,
+            State::Pending,
+            "Building",
+            r.url.as_deref(),
+        );
+    }
+
+    fn done(&mut self, todo: &Todo, result: Result<(), String>) {
+        let r = self.target(todo);
+        let (target_state, state, description) = match &result {
+            Ok(()) => (TargetState::Success, State::Success, "Built"),
+            Err(err) => (TargetState::Failure, State::Failure, err.as_str()),
+        };
+        self.ctx.set_target(self.job, r.idx, target_state);
+        self.github
+            .status(self.head, &r.context, state, description, r.url.as_deref());
+        self.all_ok &= result.is_ok();
+    }
 }
 
 fn status_context(t: &Target) -> String {

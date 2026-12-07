@@ -185,6 +185,35 @@ with subtest("checks are built, and failing ones fail the commit"):
     assert "check failed" in get(f"{LSTR}/jobs/{job['id']}/checks_{SYSTEM}_c.log")
     c2 = commit("fixed check", flake(a='"echo boom >&2; exit 1"', b='"echo B2 > $out"'))
 
+with subtest("a failing shared dependency builds once, and fails every target needing it"):
+    shared = """{
+  outputs = _: let
+    system = "SYSTEM";
+    mk = name: script: derivation {
+      inherit name system;
+      builder = "/bin/sh";
+      args = ["-c" script];
+    };
+    dep = mk "dep" "echo dep-ran; exit 1";
+  in {
+    packages.${system} = {
+      a = mk "a" "cat ${dep} > $out";
+      b = mk "b" "cat ${dep} > $out";
+    };
+  };
+}
+""".replace("SYSTEM", SYSTEM)
+    c2s = commit("shared failure", shared)
+    job = wait_job(queued(push(c2, c2s)))
+    assert job["state"] == "failure", job
+    st = statuses(c2s)
+    for name in ("a", "b"):
+        s = st[f"LSTR/packages/{SYSTEM}/{name}"]
+        assert (s["state"], s["description"]) == ("failure", "Dependency dep failed (also breaks 1 other target)"), s
+        assert "dep-ran" in get(f"{LSTR}/jobs/{job['id']}/packages_{SYSTEM}_{name}.log")
+    build_log = get(f"{LSTR}/jobs/{job['id']}/build.log")
+    assert build_log.count("building '") == 1, build_log
+
 with subtest("evaluation is pure: a flake can't read LSTR's secrets"):
     c3 = commit("read a secret", flake(a='builtins.readFile "/run/credentials/lstr.service/webhook_secret"'))
     job = wait_job(queued(push(c2, c3)))
