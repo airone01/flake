@@ -1,5 +1,12 @@
 # Changelog
 
+## [14.6.0](https://github.com/airone01/flake/compare/flake-v14.5.0...flake-v14.6.0) (2026-12-07)
+
+
+### Features
+
+* **lstr:** e2e testing ([9c2a746](https://github.com/airone01/flake/commit/9c2a7465a064e5406451e642d43626bc0e829d8a))
+
 ## [14.5.0](https://github.com/airone01/flake/compare/flake-v14.4.0...flake-v14.5.0) (2026-12-06)
 
 
