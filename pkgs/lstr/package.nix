@@ -12,7 +12,7 @@ rustPlatform.buildRustPackage {
 
   src = ./.;
 
-  cargoHash = "sha256-mLJr/3B44u1bYOsxQ5ldAHPfwV44v88CHTsTVyMsSQM=";
+  cargoLock.lockFile = ./Cargo.lock;
 
   nativeBuildInputs = [pkg-config nix];
 
