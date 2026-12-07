@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.3.0](https://github.com/airone01/flake/compare/cetus-v1.2.0...cetus-v1.3.0) (2026-12-07)
+
+
+### Features
+
+* **flake:** remote builders ([577abd5](https://github.com/airone01/flake/commit/577abd594702c763d4e6c228f8b89e8f3ddf8069))
+* **lstr:** http server and webhook support ([affa804](https://github.com/airone01/flake/commit/affa804cbb43bb27e2054dd261d506fd06fc0749))
+
 ## [1.2.0](https://github.com/airone01/flake/compare/cetus-v1.1.0...cetus-v1.2.0) (2026-12-06)
 
 
