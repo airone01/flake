@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.6.0](https://github.com/airone01/flake/compare/lstr-v0.5.0...lstr-v0.6.0) (2026-12-07)
+
+
+### Features
+
+* **lstr:** e2e testing ([9c2a746](https://github.com/airone01/flake/commit/9c2a7465a064e5406451e642d43626bc0e829d8a))
+* **lstr:** nix checks support ([747fe33](https://github.com/airone01/flake/commit/747fe33262fb47eef70cfa6e6a90c9b97e4d8474))
+
+
+### Bug Fixes
+
+* **lstr:** use --kep-going during nix build ([fd674ed](https://github.com/airone01/flake/commit/fd674ed7b5125521c82c4c4cfa309d6b36a1f131))
+
 ## [0.5.0](https://github.com/airone01/flake/compare/lstr-v0.4.0...lstr-v0.5.0) (2026-12-06)
 
 
