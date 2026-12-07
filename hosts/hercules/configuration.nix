@@ -1,4 +1,6 @@
-{...}: {
+_: let
+  cetus = (import ../../mods/net/mesh/registry.nix).nodes.cetus.ipv4;
+in {
   imports = [
     ../../mods/user-env.nix
     ../../mods/srv/ssh.nix
@@ -10,9 +12,7 @@
       enableAnubis = true;
       enableTraefik = true;
     })
-    (import ../../mods/srv/wireguard-server.nix {
-      cetusPublicKey = "nVwD5clPmYIMsV/kNaQn8z8I7QJVb4M5aXLN+f3LjgI=";
-    })
+    (import ../../mods/net/mesh {})
   ];
 
   networking.hostName = "hercules";
@@ -47,10 +47,10 @@
       };
     };
     services = {
-      searchix.loadBalancer.servers = [{url = "http://10.100.0.2:3033";}]; # Anubis on Cetus
-      gitea.loadBalancer.servers = [{url = "http://10.100.0.2:3031";}]; # Anubis on Cetus
-      mcheads.loadBalancer.servers = [{url = "http://10.100.0.2:8080";}]; # MCHeads on Cetus
-      lstr.loadBalancer.servers = [{url = "http://10.100.0.2:8433";}]; # lstr CI on Cetus
+      searchix.loadBalancer.servers = [{url = "http://${cetus}:3033";}]; # Anubis on Cetus
+      gitea.loadBalancer.servers = [{url = "http://${cetus}:3031";}]; # Anubis on Cetus
+      mcheads.loadBalancer.servers = [{url = "http://${cetus}:8080";}]; # MCHeads on Cetus
+      lstr.loadBalancer.servers = [{url = "http://${cetus}:8433";}]; # lstr CI on Cetus
     };
   };
 

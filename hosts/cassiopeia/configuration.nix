@@ -13,6 +13,7 @@
     ../../mods/sys/vpn.nix
     ../../mods/sys/virt.nix
     (import ../../mods/sys/remote-builders.nix {})
+    (import ../../mods/net/mesh {})
   ];
 
   networking.hosts = {"127.0.0.1" = ["moggo" "moggolist.fr" "localhost"];};

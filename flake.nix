@@ -104,6 +104,10 @@
             pkgs = nixpkgs.legacyPackages.${system};
             inherit (self.packages.${system}) lstr;
           };
+          mesh = import ./mods/net/mesh/test.nix {
+            pkgs = nixpkgs.legacyPackages.${system};
+            sopsModule = inputs.sops-nix.nixosModules.sops;
+          };
         }
     );
 
