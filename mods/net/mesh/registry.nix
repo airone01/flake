@@ -74,11 +74,13 @@
       from = "cassiopeia";
       to = "hercules";
       port = 13232;
+      mtu = 1280; # needed for Mullvad
     }
     {
       from = "lyra";
       to = "hercules";
       port = 13233;
+      mtu = 1280; # needed for Mullvad
     }
   ];
 }
