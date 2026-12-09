@@ -26,7 +26,7 @@
       publicHostKey = "c3NoLWVkMjU1MTkgQUFBQUMzTnphQzFsWkRJMU5URTVBQUFBSUdvVGt5UGpmODd1OEltWGVlaFhjWktkL0FIckFpdkNHdnk4RHF1MmNXMXcgcm9vdEBoZXJjdWxlcwo=";
     };
     cetus = {
-      hostName = "cetus.gotdns.ch";
+      hostName = "10.100.0.2";
       systems = ["x86_64-linux"];
       maxJobs = 16;
       speedFactor = 2;

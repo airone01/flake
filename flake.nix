@@ -158,26 +158,20 @@
           ];
         }).deploy-rs.lib;
 
-      mkNode = name: {
-        hostname,
-        remoteBuild ? false,
-      }: let
+      mkNode = name: {hostname}: let
         cfg = self.nixosConfigurations.${name};
       in {
-        inherit hostname remoteBuild;
+        inherit hostname;
         # sudo is disabled on all hosts, root login is key-only
         sshUser = "root";
         user = "root";
+        remoteBuild = true;
         profiles.system.path = (deployLib cfg.pkgs.stdenv.hostPlatform.system).activate.nixos cfg;
       };
     in
       builtins.mapAttrs mkNode {
-        cetus.hostname = "cetus.gotdns.ch";
-        hercules = {
-          hostname = "air1.one";
-          # aarch64: build natively on the host
-          remoteBuild = true;
-        };
+        cetus.hostname = "10.100.0.2";
+        hercules.hostname = "air1.one";
       };
   };
 }
