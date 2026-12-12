@@ -20,5 +20,4 @@
   };
   website = final.callPackage ../pkgs/website/package.nix {};
   wallpapers = final.callPackage ../pkgs/wallpapers/package.nix {};
-  zola-386 = final.callPackage ../pkgs/zola-386/package.nix {};
 }
