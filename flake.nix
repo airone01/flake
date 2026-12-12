@@ -136,7 +136,7 @@
 
       commitlint = pkgs.mkShell {packages = [pkgs.commitlint];};
 
-      zola = (import ./pkgs/website2/devShell.nix) {pkgs = overlayedPkgs;};
+      zola = (import ./pkgs/website/devShell.nix) {pkgs = overlayedPkgs;};
     });
 
     nixosConfigurations = import ./hosts {inherit nixpkgs inputs;};
