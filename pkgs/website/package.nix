@@ -5,7 +5,6 @@
   lib,
   stdenvNoCC,
   zola,
-  zola-386,
   ...
 }:
 stdenvNoCC.mkDerivation {
@@ -16,14 +15,8 @@ stdenvNoCC.mkDerivation {
 
   nativeBuildInputs = [zola];
 
-  zolaTheme = zola-386.overrideAttrs (prev: {
-    patches = (prev.patches or []) ++ [./0002-fix-index.html-main-blog-page.patch];
-  });
-
   # This needs to be run *before* the buildPhase, as Zola needs these files to build
   preBuild = ''
-    dest="$PWD/themes/zola.386"
-    (cd "$zolaTheme" && find . -type f -exec install -Dm644 {} "$dest/{}" \;)
     install -Dm644 ${ai-robots-txt}/robots.txt templates/ai.robots.txt
   '';
 
