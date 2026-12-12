@@ -5,6 +5,5 @@ template = "blog.html"
 page_template = "blog-page.html"
 +++
 
-# Hello, world !
-
-How u doing?
+How u doing? Here are some blogposts. I'm not much of a blogger, but suit
+yourself.

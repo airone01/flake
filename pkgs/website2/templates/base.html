@@ -32,13 +32,16 @@
     <footer>Running on Zola {{ zola_version }}</footer>
 
     <div id="secret-popup" popover>
-      <p>This action will take you to a website I like.</p>
+      <p>This action will take you to a website I like<span id="secret-site"></span>.</p>
       <div>
-        <a class="b" target="_blank" rel="noopener noreferrer" href="https://www.youtube.com/watch?v=xMHJGd3wwZk">Get me there</a>
+        {# konami.js swaps in a random site from data/sites.toml #}
+        <a id="secret-link" class="b" target="_blank" rel="noopener noreferrer" href="{{ get_url(path='@/blog/sites.md') }}">Get me there</a>
         <button class="b" popovertarget="secret-popup">Nevermind…</button>
       </div>
     </div>
 	</body>
 
+  {% set sites = load_data(path="data/sites.toml") %}
+  <script id="sites" type="application/json">{{ sites.site | json_encode | safe }}</script>
   <script src="{{ get_url(path="konami.js", trailing_slash=false) }}"></script>
 </html>

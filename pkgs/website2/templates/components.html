@@ -1,0 +1,11 @@
+{# {{ <sites /> }} #}
+
+{# data/sites.toml #}
+{% component sites() %}
+{% set data = load_data(path="data/sites.toml") %}
+<ul>
+  {% for site in data.site %}
+  <li><a href="{{ site.url }}">{{ site.name }}</a></li>
+  {% endfor %}
+</ul>
+{% endcomponent sites %}
