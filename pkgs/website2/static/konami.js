@@ -13,6 +13,18 @@ const konamiCode = [
 
 let keyHistory = [];
 const popup = document.getElementById("secret-popup");
+const link = document.getElementById("secret-link");
+const siteName = document.getElementById("secret-site");
+// [{name, url}, ...] from data/sites.toml, embedded by base.html
+const sites = JSON.parse(document.getElementById("sites").textContent);
+
+// Points the popup at a new random site each time the code is entered
+function pickSite() {
+  if (sites.length === 0) return;
+  const site = sites[Math.floor(Math.random() * sites.length)];
+  link.href = site.url;
+  siteName.textContent = `: ${site.name}`;
+}
 
 document.addEventListener("keydown", (e) => {
   const tag = e.target.tagName;
@@ -33,6 +45,7 @@ document.addEventListener("keydown", (e) => {
     keyHistory.every((v, i) => v === konamiCode[i]);
 
   if (isMatch) {
+    pickSite();
     popup.showPopover();
     keyHistory = [];
   }
