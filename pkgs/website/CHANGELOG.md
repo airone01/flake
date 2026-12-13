@@ -1,5 +1,12 @@
 # Changelog
 
+## [2.0.1](https://github.com/airone01/flake/compare/website-v2.0.0...website-v2.0.1) (2026-12-13)
+
+
+### Bug Fixes
+
+* **website:** replace website2 ([1a6614d](https://github.com/airone01/flake/commit/1a6614d7f87dfdb796317644231dd34a90829bcb))
+
 ## [2.0.0](https://github.com/airone01/flake/compare/website-v1.0.0...website-v2.0.0) (2026-12-03)
 
 
