@@ -34,6 +34,16 @@
 in rec {
   inherit nodes;
 
+  # Ranges Babel accepts host routes from, as lists (the registry may give one
+  # range or several, to renumber).
+  prefixes = lib.mapAttrs (_: lib.toList) registry.prefixes;
+
+  # Every address of `host` in `family` ("ipv4" or "ipv6"), its main one first.
+  addressesOf = host: family: let
+    n = nodes.${host};
+  in
+    [n.${family}] ++ lib.optional (n ? secondary) n.secondary.${family};
+
   # Links of `host` that can come up (both keys known).
   linksOf = host: map (view host) (lib.filter (l: touches host l && ready l) links);
 
