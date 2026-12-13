@@ -2,17 +2,25 @@
 # This is the only file to touch to add a host, a link, or (later) a DN42 peer.
 # See ./default.nix for how it becomes interfaces and routes.
 {
-  # Ranges the mesh's routing protocol accepts routes for. Hosts get one
-  # stable /32 and /128 out of them, on `lo`, so they keep their address
-  # whatever link the traffic takes.
-  # TODO(dn42): IPv4 is a placeholder (kept from the old wg0 so Traefik's
-  # backends did not move). Replace it with the registered DN42 allocation
-  # (inside 172.20.0.0/14), and register the IPv6 ULA below with it.
+  # Ranges the mesh's routing protocol accepts routes for (one, or a list).
+  # Hosts get one stable /32 and /128 out of them, on `lo`, so they keep their
+  # address whatever link the traffic takes.
+  # Renumbering to the DN42 allocation (AS4242421134), in three deploys:
+  #   1. (now) both ranges, every host keeps its old address as main and
+  #      gets its new one as secondary.
+  #   2. swap them: the new address becomes main, the old one secondary;
+  #      move the deploy hostname and the remote builder to the new one.
+  #   3. drop the old range and the secondary addresses.
+  # Deploy every host at each step before starting the next one.
   prefixes = {
-    ipv4 = "10.100.0.0/24";
-    ipv6 = "fdd1:a4a0:c0ed::/48";
+    ipv4 = ["10.100.0.0/24" "172.22.93.32/27"];
+    ipv6 = ["fdd1:a4a0:c0ed::/48" "fd32:6588:2f58::/48"];
   };
 
+  # ipv4, ipv6: main address. Router id, source of outgoing traffic, and
+  #   what other hosts' configs point at (Traefik's backends).
+  # secondary: optional { ipv4, ipv6; }, announced and reachable as well,
+  #   never used as source. For renumbering.
   # id: small and unique, used for the per-link fe80::<id> address.
   # router: passes on routes and forwards traffic for other hosts. Other
   #   hosts only announce themselves, so traffic never goes through a laptop.
@@ -29,6 +37,10 @@
       router = true;
       ipv4 = "10.100.0.1";
       ipv6 = "fdd1:a4a0:c0ed::1";
+      secondary = {
+        ipv4 = "172.22.93.33";
+        ipv6 = "fd32:6588:2f58::1";
+      };
       endpoint = "air1.one";
       publicKey = "j9diCNMlehtrvDgCnQfMS0qI2Q/b7Wbo5HRBIUSMUV4=";
       sopsFile = ../../../secrets/wireguard-hercules.yaml;
@@ -38,6 +50,10 @@
       router = false;
       ipv4 = "10.100.0.2";
       ipv6 = "fdd1:a4a0:c0ed::2";
+      secondary = {
+        ipv4 = "172.22.93.34";
+        ipv6 = "fd32:6588:2f58::2";
+      };
       publicKey = "nVwD5clPmYIMsV/kNaQn8z8I7QJVb4M5aXLN+f3LjgI=";
       sopsFile = ../../../secrets/wireguard-cetus.yaml;
     };
@@ -47,6 +63,10 @@
       router = false;
       ipv4 = "10.100.0.3";
       ipv6 = "fdd1:a4a0:c0ed::3";
+      secondary = {
+        ipv4 = "172.22.93.35";
+        ipv6 = "fd32:6588:2f58::3";
+      };
       publicKey = "uCDMQ0o3pV1nAFKKYf9Kh++LHm/VLw1NI5yz7gn8/zI=";
       privateKeyFile = "/var/lib/wireguard/mesh.key";
     };
@@ -55,6 +75,10 @@
       router = false;
       ipv4 = "10.100.0.4";
       ipv6 = "fdd1:a4a0:c0ed::4";
+      secondary = {
+        ipv4 = "172.22.93.36";
+        ipv6 = "fd32:6588:2f58::4";
+      };
       publicKey = null;
       privateKeyFile = "/var/lib/wireguard/mesh.key";
     };
