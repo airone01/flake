@@ -155,6 +155,13 @@ in
           leafa.succeed("systemctl start wireguard-wg-leafb.service")
           leafb.wait_until_succeeds("ip route get 10.42.0.2 | grep -q 'dev wg-leafa'", timeout=90)
 
+      with subtest("a restarted Babel is accepted again right away"):
+          # measured 9 to 60 s without the kernel protocol's short scan time
+          for _ in range(4):
+              leafa.succeed("birdc restart mesh")
+              hub.wait_until_succeeds("ping -c1 -W1 10.42.0.2", timeout=25)
+              leafb.wait_until_succeeds("ping -c1 -W1 10.42.0.2", timeout=25)
+
       started = lambda: leafb.succeed("systemctl show -P ActiveEnterTimestampMonotonic mesh-address.service")
 
       with subtest("adding a secondary address reloads, the main one stays"):
