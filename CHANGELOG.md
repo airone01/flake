@@ -1,5 +1,18 @@
 # Changelog
 
+## [14.7.0](https://github.com/airone01/flake/compare/flake-v14.6.0...flake-v14.7.0) (2026-12-13)
+
+
+### Features
+
+* **flake:** private mesh wireguard network ([202c48f](https://github.com/airone01/flake/commit/202c48f4db89715119d01e7ae8c6d7a9cadcbb13))
+
+
+### Bug Fixes
+
+* **flake:** lower MTU for Mullvad use ([40dc62b](https://github.com/airone01/flake/commit/40dc62b5a22b0de31e159a149f90f796135149ca))
+* unpackage zola-386 ([5a3211d](https://github.com/airone01/flake/commit/5a3211d1b02f3601203bf26fd9fa4478759666bc))
+
 ## [14.6.0](https://github.com/airone01/flake/compare/flake-v14.5.0...flake-v14.6.0) (2026-12-07)
 
 

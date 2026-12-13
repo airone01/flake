@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.0](https://github.com/airone01/flake/compare/lyra-v1.0.0...lyra-v1.1.0) (2026-12-13)
+
+
+### Features
+
+* **flake:** private mesh wireguard network ([202c48f](https://github.com/airone01/flake/commit/202c48f4db89715119d01e7ae8c6d7a9cadcbb13))
+
 ## 1.0.0 (2026-12-03)
 
 

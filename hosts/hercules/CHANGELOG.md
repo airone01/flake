@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.4.0](https://github.com/airone01/flake/compare/hercules-v1.3.0...hercules-v1.4.0) (2026-12-13)
+
+
+### Features
+
+* **flake:** private mesh wireguard network ([202c48f](https://github.com/airone01/flake/commit/202c48f4db89715119d01e7ae8c6d7a9cadcbb13))
+
 ## [1.3.0](https://github.com/airone01/flake/compare/hercules-v1.2.0...hercules-v1.3.0) (2026-12-07)
 
 
