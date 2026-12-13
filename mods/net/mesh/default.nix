@@ -39,10 +39,18 @@
     then config.sops.secrets."wireguard/private_key".path
     else node.privateKeyFile;
 
+  addrs4 = mesh.addressesOf me "ipv4";
+  addrs6 = mesh.addressesOf me "ipv6";
+  # every address with its prefix length, as put on lo
+  onLo = map (a: "${a}/32") addrs4 ++ map (a: "${a}/128") addrs6;
+
+  # bird prefix set: [ a/32, b/32 ]
+  set = len: xs: "[ ${lib.concatMapStringsSep ", " (x: "${x}${len}") xs} ]";
+
   # Only host routes inside the mesh ranges, so a peer cannot announce
   # anything else (a default route, someone's LAN, ...).
-  meshRoutes4 = "[ ${registry.prefixes.ipv4}{32,32} ]";
-  meshRoutes6 = "[ ${registry.prefixes.ipv6}{128,128} ]";
+  meshRoutes4 = set "{32,32}" mesh.prefixes.ipv4;
+  meshRoutes6 = set "{128,128}" mesh.prefixes.ipv6;
 
   exportCond =
     if node.router
@@ -59,8 +67,8 @@
 
     # This host's stable addresses, as configured on lo.
     protocol direct own {
-      ipv4 { import where net ~ [ ${node.ipv4}/32 ]; };
-      ipv6 { import where net ~ [ ${node.ipv6}/128 ]; };
+      ipv4 { import where net ~ ${set "/32" addrs4}; };
+      ipv6 { import where net ~ ${set "/128" addrs6}; };
       interface "lo";
     }
 
@@ -78,6 +86,7 @@
 
     # Install what Babel learned. The source address makes replies come back
     # to the stable address, not to whatever the kernel would pick (a LAN IP).
+    # Always the main address, never the secondary one.
     protocol kernel {
       ipv4 {
         import none;
@@ -153,11 +162,32 @@ in {
   };
 
   systemd.services = {
-    # The stable address. Not networking.interfaces.lo: its unit is only
+    # The stable addresses. Not networking.interfaces.lo: its unit is only
     # pulled in by network.target, which a switch never re-starts
     # (RefuseManualStart), so a new address would wait for a reboot.
-    mesh-address = {
-      description = "Stable mesh address on lo";
+    # A change reloads it rather than restarting it: a restart would drop the
+    # addresses for a moment, and with them the routes and the SSH session
+    # of a deploy running over the mesh. The addresses it added are kept in
+    # a file, so the reload removes only those no longer configured.
+    mesh-address = let
+      state = "/run/mesh-address";
+      apply = ''
+        want="${lib.concatStringsSep " " onLo}"
+        if [ -f ${state} ]; then
+          for a in $(cat ${state}); do
+            case " $want " in
+              *" $a "*) ;;
+              *) ip address del "$a" dev lo || true ;;
+            esac
+          done
+        fi
+        for a in $want; do
+          ip address replace "$a" dev lo
+        done
+        echo "$want" > ${state}
+      '';
+    in {
+      description = "Stable mesh addresses on lo";
       wantedBy = ["multi-user.target"];
       before = ["bird.service"];
       path = [pkgs.iproute2];
@@ -165,14 +195,16 @@ in {
         Type = "oneshot";
         RemainAfterExit = true;
       };
-      script = ''
-        ip -4 address replace ${node.ipv4}/32 dev lo
-        ip -6 address replace ${node.ipv6}/128 dev lo
-      '';
-      # runs the old version on change, so a renumbered host drops its old one
+      reloadIfChanged = true;
+      script = apply;
+      reload = apply;
       preStop = ''
-        ip -4 address del ${node.ipv4}/32 dev lo || true
-        ip -6 address del ${node.ipv6}/128 dev lo || true
+        if [ -f ${state} ]; then
+          for a in $(cat ${state}); do
+            ip address del "$a" dev lo || true
+          done
+          rm ${state}
+        fi
       '';
     };
 

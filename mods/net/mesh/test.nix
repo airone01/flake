@@ -1,6 +1,7 @@
 # VM test of the mesh module: a hub and two leaves that also have a direct
 # link. Checks routing over the stable addresses, the hub forwarding, the
-# direct path being preferred, and the fallback through the hub when it dies.
+# direct path being preferred, the fallback through the hub when it dies, and
+# renumbering (secondary addresses come and go without a restart).
 #   nix build .#checks.x86_64-linux.mesh
 #   nix run .#checks.x86_64-linux.mesh.driverInteractive   # to debug
 {
@@ -30,6 +31,10 @@
       router = false;
       ipv4 = "10.42.0.${toString id}";
       ipv6 = "fd42::${toString id}";
+      secondary = {
+        ipv4 = "10.43.0.${toString id}";
+        ipv6 = "fd43::${toString id}";
+      };
       publicKey = keys.${name}.public;
       privateKeyFile = "/etc/wg-mesh.key";
     }
@@ -37,8 +42,8 @@
 
   registry = {
     prefixes = {
-      ipv4 = "10.42.0.0/24";
-      ipv6 = "fd42::/48";
+      ipv4 = ["10.42.0.0/24" "10.43.0.0/24"];
+      ipv6 = ["fd42::/48" "fd43::/48"];
     };
     nodes = {
       hub = mkNode "hub" 1 {
@@ -67,8 +72,15 @@
     ];
   };
 
-  mesh = name: {
-    imports = [(import ./. {inherit registry;})];
+  # leafb starts without its secondary address, and gets it on a switch
+  withoutSecondary =
+    registry
+    // {
+      nodes = registry.nodes // {leafb = removeAttrs registry.nodes.leafb ["secondary"];};
+    };
+
+  meshWith = reg: name: {
+    imports = [(import ./. {registry = reg;})];
     environment.etc."wg-mesh.key" = {
       text = keys.${name}.private;
       mode = "0400";
@@ -76,7 +88,7 @@
   };
 
   machine = name: {
-    imports = [sopsModule (mesh name)];
+    imports = [sopsModule (meshWith registry name)];
     environment.systemPackages = [pkgs.wireguard-tools];
   };
 in
@@ -90,14 +102,20 @@ in
       leafb = {
         imports = [sopsModule];
         environment.systemPackages = [pkgs.wireguard-tools];
-        specialisation.mesh.configuration = mesh "leafb";
+        specialisation = {
+          mesh.configuration = meshWith withoutSecondary "leafb";
+          renumbered.configuration = meshWith registry "leafb";
+        };
       };
     };
 
     testScript = ''
+      def switch(spec):
+          leafb.succeed(f"/run/booted-system/specialisation/{spec}/bin/switch-to-configuration test")
+
       start_all()
       leafb.wait_for_unit("multi-user.target")
-      leafb.succeed("/run/current-system/specialisation/mesh/bin/switch-to-configuration test")
+      switch("mesh")
       for m in (hub, leafa, leafb):
           m.wait_for_unit("bird.service")
           m.wait_for_unit("network-online.target")
@@ -105,6 +123,11 @@ in
       with subtest("every host reaches every other one, over IPv4 and IPv6"):
           for m in (hub, leafa, leafb):
               for addr in ("10.42.0.1", "10.42.0.2", "10.42.0.3", "fd42::1", "fd42::2", "fd42::3"):
+                  m.wait_until_succeeds(f"ping -c1 -W1 {addr}", timeout=60)
+
+      with subtest("secondary addresses are reachable too"):
+          for m in (hub, leafa, leafb):
+              for addr in ("10.43.0.1", "10.43.0.2", "fd43::1", "fd43::2"):
                   m.wait_until_succeeds(f"ping -c1 -W1 {addr}", timeout=60)
 
       with subtest("leaves do not offer transit"):
@@ -115,6 +138,9 @@ in
 
       with subtest("replies use the stable address"):
           leafb.succeed("ip route get 10.42.0.1 | grep -q 'src 10.42.0.3'")
+          # the main one, also towards a secondary address
+          leafa.succeed("ip route get 10.43.0.1 | grep -q 'src 10.42.0.2'")
+          leafa.succeed("ip route get fd43::1 | grep -q 'src fd42::2'")
 
       with subtest("the direct link is preferred over the hub"):
           leafb.wait_until_succeeds("ip route get 10.42.0.2 | grep -q 'dev wg-leafa'", timeout=60)
@@ -128,5 +154,25 @@ in
       with subtest("and it comes back"):
           leafa.succeed("systemctl start wireguard-wg-leafb.service")
           leafb.wait_until_succeeds("ip route get 10.42.0.2 | grep -q 'dev wg-leafa'", timeout=90)
+
+      started = lambda: leafb.succeed("systemctl show -P ActiveEnterTimestampMonotonic mesh-address.service")
+
+      with subtest("adding a secondary address reloads, the main one stays"):
+          before = started()
+          switch("renumbered")
+          assert started() == before, "mesh-address was restarted, not reloaded"
+          leafb.succeed("ip -br address show lo | grep -q 10.42.0.3/32")
+          for addr in ("10.43.0.3", "fd43::3"):
+              hub.wait_until_succeeds(f"ping -c1 -W1 {addr}", timeout=60)
+              leafa.wait_until_succeeds(f"ping -c1 -W1 {addr}", timeout=60)
+
+      with subtest("removing it takes it off lo and out of the routes"):
+          before = started()
+          switch("mesh")
+          assert started() == before, "mesh-address was restarted, not reloaded"
+          leafb.succeed("ip -br address show lo | grep -q 10.42.0.3/32")
+          leafb.fail("ip address show lo | grep -q -e 10.43.0.3 -e fd43::3")
+          hub.wait_until_fails("birdc show route 10.43.0.3/32 | grep -q 10.43.0.3/32", timeout=90)
+          hub.succeed("ping -c1 -W1 10.42.0.3")
     '';
   }
