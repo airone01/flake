@@ -73,6 +73,11 @@
     }
 
     protocol babel mesh {
+      # A restarted Babel starts its seqnos over, and the other hosts can
+      # reject its routes until they climb past what they remember. A new
+      # router id on each start makes it a new source, accepted right away.
+      # Restarts happen on every change of an import filter (the ranges).
+      randomize router id yes;
     ${babelInterfaces}
       ipv4 {
         import where net ~ ${meshRoutes4};
@@ -87,7 +92,12 @@
     # Install what Babel learned. The source address makes replies come back
     # to the stable address, not to whatever the kernel would pick (a LAN IP).
     # Always the main address, never the secondary one.
+    # scan time: bird 3.4 can lose a route update when Babel withdraws a route
+    # and installs another one milliseconds later (a neighbor restarting
+    # Babel). The kernel keeps an "unreachable" route until the next scan
+    # puts it right: 60 s by default, 5 s here.
     protocol kernel {
+      scan time 5;
       ipv4 {
         import none;
         export filter {
@@ -98,6 +108,7 @@
       };
     }
     protocol kernel {
+      scan time 5;
       ipv6 {
         import none;
         export filter {
