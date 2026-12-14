@@ -14,9 +14,15 @@
 #   between their links (Hercules, the hub). The others announce themselves
 #   only, so traffic between two hosts never goes through a laptop.
 #
-# Later, DN42: peers get their own interfaces and a BGP protocol in the same
-# bird, filtered separately. Keep them out of the mesh interfaces, which
-# `allowTCP` in ./lib.nix opens services on.
+# - Routers filter what they forward (see forwardRules): each link may only
+#   send from its host's own addresses, the mesh talks to itself freely, and
+#   nothing from outside (the internet, later DN42) gets into the mesh. Hosts
+#   behind a router trust what arrives on their link to it (`allowTCP` in
+#   ./lib.nix), so this filter is what keeps their services private.
+#
+# Later, DN42: peers get their own interfaces (wg-dn42-<name>) and a BGP
+# protocol in the same bird, filtered separately. Keep them out of the mesh
+# interfaces, which `allowTCP` opens services on.
 #
 # The function argument exists for the VM test (./test.nix).
 {registry ? import ./registry.nix}: {
@@ -59,6 +65,39 @@
 
   # "tunnel" is wired with an RTT-based cost added: fast paths are preferred.
   babelInterfaces = lib.concatMapStringsSep "\n" (l: "  interface \"${l.ifname}\" { type tunnel; rxcost ${toString l.cost}; };") links;
+
+  # Forward filter of routers, in the NixOS firewall's forward-allow chain:
+  # established and related traffic is already accepted before it, all
+  # ICMPv6 too (RFC 4890), and whatever it does not accept is dropped.
+  quote = xs: "{ ${lib.concatMapStringsSep ", " (x: "\"${x}\"") xs} }";
+  list = xs: "{ ${lib.concatStringsSep ", " xs} }";
+  meshIfs = quote ifnames;
+  dn42Ifs = "\"wg-dn42-*\"";
+  forwardRules = lib.concatStrings [
+    # WireGuard allows any source on a link (Babel needs that), so check here
+    # that a host only sends as itself: no host can pass for another.
+    # Logged: a host sending as another one is compromised or misconfigured.
+    (lib.concatMapStrings (l: let
+        not4 = "iifname \"${l.ifname}\" ip saddr != ${list (mesh.addressesOf l.peer "ipv4")}";
+        not6 = "iifname \"${l.ifname}\" ip6 saddr != ${list (mesh.addressesOf l.peer "ipv6")}";
+        logIt = "limit rate 10/minute burst 5 packets log prefix \"mesh: spoofed source: \" level warn";
+      in ''
+        ${not4} ${logIt}
+        ${not4} drop comment "only ${l.peer}'s addresses"
+        ${not6} ${logIt}
+        ${not6} drop comment "only ${l.peer}'s addresses"
+      '')
+      links)
+    (lib.optionalString (ifnames != []) ''
+      iifname ${meshIfs} oifname ${meshIfs} accept comment "mesh to mesh"
+      iifname ${meshIfs} oifname ${dn42Ifs} accept comment "mesh out to DN42"
+    '')
+    ''
+      iifname ${dn42Ifs} ip saddr ${list mesh.prefixes.ipv4} drop comment "DN42 using our addresses"
+      iifname ${dn42Ifs} ip6 saddr ${list mesh.prefixes.ipv6} drop comment "DN42 using our addresses"
+      limit rate 10/minute burst 5 packets log prefix "mesh: refused forward: " level info
+    ''
+  ];
 
   birdConfig = ''
     router id ${node.ipv4};
@@ -151,7 +190,11 @@ in {
     firewall = {
       allowedUDPPorts = lib.filter (p: p != null) (map (l: l.listenPort) links);
       interfaces = lib.genAttrs ifnames (_: {allowedUDPPorts = [babelPort];});
+      # filterForward needs the nftables firewall
+      filterForward = node.router;
+      extraForwardRules = lib.mkIf node.router forwardRules;
     };
+    nftables.enable = lib.mkIf node.router true;
   };
 
   boot.kernel.sysctl = lib.mkIf node.router {
