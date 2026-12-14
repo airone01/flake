@@ -170,7 +170,8 @@
       };
     in
       builtins.mapAttrs mkNode {
-        cetus.hostname = "10.100.0.2";
+        # over the mesh: Cetus has no fixed public address
+        cetus.hostname = (import ./mods/net/mesh/registry.nix).nodes.cetus.ipv4;
         hercules.hostname = "air1.one";
       };
   };
