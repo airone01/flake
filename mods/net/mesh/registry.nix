@@ -5,16 +5,14 @@
   # Ranges the mesh's routing protocol accepts routes for (one, or a list).
   # Hosts get one stable /32 and /128 out of them, on `lo`, so they keep their
   # address whatever link the traffic takes.
-  # Renumbering to the DN42 allocation (AS4242421134), in three deploys:
-  #   1. both ranges, every host keeps its old address as main and gets its
-  #      new one as secondary.
-  #   2. (now) swap them: the new address becomes main, the old one
-  #      secondary. The deploy hostname and the remote builder follow.
-  #   3. drop the old range and the secondary addresses.
-  # Deploy every host at each step before starting the next one.
+  # Our DN42 allocation (AS4242421134), registered at git.dn42.dev.
+  # To renumber, add the new range here and the new addresses as `secondary`,
+  # deploy everywhere, swap main and secondary, deploy, then drop the old
+  # range and addresses and deploy again. A change of ranges restarts Babel,
+  # which cuts each host off for a few seconds.
   prefixes = {
-    ipv4 = ["10.100.0.0/24" "172.22.93.32/27"];
-    ipv6 = ["fdd1:a4a0:c0ed::/48" "fd32:6588:2f58::/48"];
+    ipv4 = "172.22.93.32/27";
+    ipv6 = "fd32:6588:2f58::/48";
   };
 
   # ipv4, ipv6: main address. Router id, source of outgoing traffic, and
@@ -37,10 +35,6 @@
       router = true;
       ipv4 = "172.22.93.33";
       ipv6 = "fd32:6588:2f58::1";
-      secondary = {
-        ipv4 = "10.100.0.1";
-        ipv6 = "fdd1:a4a0:c0ed::1";
-      };
       endpoint = "air1.one";
       publicKey = "j9diCNMlehtrvDgCnQfMS0qI2Q/b7Wbo5HRBIUSMUV4=";
       sopsFile = ../../../secrets/wireguard-hercules.yaml;
@@ -50,10 +44,6 @@
       router = false;
       ipv4 = "172.22.93.34";
       ipv6 = "fd32:6588:2f58::2";
-      secondary = {
-        ipv4 = "10.100.0.2";
-        ipv6 = "fdd1:a4a0:c0ed::2";
-      };
       publicKey = "nVwD5clPmYIMsV/kNaQn8z8I7QJVb4M5aXLN+f3LjgI=";
       sopsFile = ../../../secrets/wireguard-cetus.yaml;
     };
@@ -63,10 +53,6 @@
       router = false;
       ipv4 = "172.22.93.35";
       ipv6 = "fd32:6588:2f58::3";
-      secondary = {
-        ipv4 = "10.100.0.3";
-        ipv6 = "fdd1:a4a0:c0ed::3";
-      };
       publicKey = "uCDMQ0o3pV1nAFKKYf9Kh++LHm/VLw1NI5yz7gn8/zI=";
       privateKeyFile = "/var/lib/wireguard/mesh.key";
     };
@@ -75,10 +61,6 @@
       router = false;
       ipv4 = "172.22.93.36";
       ipv6 = "fd32:6588:2f58::4";
-      secondary = {
-        ipv4 = "10.100.0.4";
-        ipv6 = "fdd1:a4a0:c0ed::4";
-      };
       publicKey = null;
       privateKeyFile = "/var/lib/wireguard/mesh.key";
     };
