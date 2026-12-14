@@ -26,7 +26,8 @@
       publicHostKey = "c3NoLWVkMjU1MTkgQUFBQUMzTnphQzFsWkRJMU5URTVBQUFBSUdvVGt5UGpmODd1OEltWGVlaFhjWktkL0FIckFpdkNHdnk4RHF1MmNXMXcgcm9vdEBoZXJjdWxlcwo=";
     };
     cetus = {
-      hostName = "10.100.0.2";
+      # over the mesh: Cetus has no fixed public address
+      hostName = (import ../net/mesh/registry.nix).nodes.cetus.ipv4;
       systems = ["x86_64-linux"];
       maxJobs = 16;
       speedFactor = 2;
