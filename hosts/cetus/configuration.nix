@@ -27,14 +27,27 @@ in {
     hostName = "cetus";
     hostId = "c2bd1785";
 
-    interfaces.eno1.wakeOnLan.enable = true;
+    # Disabled until my network configs are stable
+    # interfaces.eno1.wakeOnLan.enable = true;
 
-    # Behind Hercules' traefik, reachable from the mesh only
-    firewall.interfaces = mesh.allowTCP config.networking.hostName [
-      3031 # Anubis (gitea)
-      3033 # Anubis (searchix)
-      8080 # MCHeads
-    ];
+    firewall = {
+      # Behind Hercules' traefik, reachable from the mesh only
+      interfaces = mesh.allowTCP config.networking.hostName [
+        22 # SSH (also remote builds)
+        3031 # Anubis (gitea)
+        3033 # Anubis (searchix)
+        8080 # MCHeads
+      ];
+
+      extraCommands = ''
+        iptables -A nixos-fw -i eno1 -s 192.168.1.0/24 -p tcp --dport 22 -j nixos-fw-accept
+        ip6tables -A nixos-fw -i eno1 -s fe80::/10 -p tcp --dport 22 -j nixos-fw-accept
+      '';
+      extraStopCommands = ''
+        iptables -D nixos-fw -i eno1 -s 192.168.1.0/24 -p tcp --dport 22 -j nixos-fw-accept || true
+        ip6tables -D nixos-fw -i eno1 -s fe80::/10 -p tcp --dport 22 -j nixos-fw-accept || true
+      '';
+    };
   };
   system.stateVersion = "25.05"; # never change this
   time.timeZone = "Europe/Paris";
@@ -73,8 +86,12 @@ in {
     ];
   };
 
-  # check for zfs errors periodically
-  services.zfs.autoScrub.enable = true;
+  services = {
+    # check for zfs errors periodically
+    zfs.autoScrub.enable = true;
+
+    openssh.openFirewall = false;
+  };
 
   boot = {
     zfs.forceImportRoot = false;
