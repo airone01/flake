@@ -6,5 +6,5 @@
 }: let
   pkgs = inputs.nixpkgs.legacyPackages.${system}.extend (import ../overlays {inherit inputs;});
 in {
-  inherit (pkgs) ai-robots-txt cv fmath grout initomatic lstr mcheads mek-sans monomek noctalia niri nvim nvim-full wallpapers website;
+  inherit (pkgs) ai-robots-txt cv fmath grout initomatic lstr mcheads mek-sans monomek noctalia niri nvim nvim-full uppies wallpapers website;
 }
