@@ -18,6 +18,7 @@
       (import ../pkgs/nvim/mods/misc.nix)
     ];
   };
+  uppies = final.callPackage ../pkgs/uppies/package.nix {};
   website = final.callPackage ../pkgs/website/package.nix {};
   wallpapers = final.callPackage ../pkgs/wallpapers/package.nix {};
 }
