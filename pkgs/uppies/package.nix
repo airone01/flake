@@ -3,7 +3,6 @@
   fetchFromGitHub,
   lib,
   nix-update-script,
-  versionCheckHook,
 }:
 buildGoModule (finalAttrs: {
   pname = "uppies";
@@ -17,8 +16,6 @@ buildGoModule (finalAttrs: {
   };
 
   vendorHash = "sha256-l89xPkqAT49euuR11r6OnkMa8XYZF25suUBmEoC+TDQ=";
-
-  nativeInstallCheckInputs = [versionCheckHook];
 
   preCheck = ''
     export HOME="$TMPDIR"
@@ -39,7 +36,7 @@ buildGoModule (finalAttrs: {
     homepage = "https://github.com/schmayterling/uppies";
     changelog = "https://github.com/schmayterling/uppies/releases/tag/${finalAttrs.src.tag}";
     license = lib.licenses.mit;
-    maintainer = with lib.maintainers; [airone01];
+    maintainers = with lib.maintainers; [airone01];
     platforms = lib.platforms.linux;
   };
 })
