@@ -7,6 +7,7 @@ in {
     ../../mods/srv/builder.nix
     ../../mods/srv/hercules-ci.nix
     ../../mods/srv/traefik.nix
+    ../../mods/srv/uppies
     (import ../../mods/srv/anubis.nix {enableTraefik = true;})
     (import ../../mods/srv/website.nix {
       enableAnubis = true;
@@ -18,6 +19,8 @@ in {
   networking.hostName = "hercules";
   system.stateVersion = "24.05"; # never change this
   time.timeZone = "Europe/Paris";
+
+  services.uppies.enable = true;
 
   services.traefik.dynamicConfigOptions.http = {
     routers = {
