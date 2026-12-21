@@ -1,8 +1,8 @@
 {
-  ".": "14.7.0",
+  ".": "14.8.0",
   "hosts/cassiopeia": "1.4.0",
-  "hosts/cetus": "1.4.0",
-  "hosts/hercules": "1.4.0",
+  "hosts/cetus": "1.4.1",
+  "hosts/hercules": "1.5.0",
   "hosts/lyra": "1.1.0",
   "pkgs/fmath": "0.3.0",
   "pkgs/lstr": "0.6.0",

@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.4.1](https://github.com/airone01/flake/compare/cetus-v1.4.0...cetus-v1.4.1) (2026-12-21)
+
+
+### Bug Fixes
+
+* **cetus:** firewall rules for ssh ([52a729c](https://github.com/airone01/flake/commit/52a729c7157d29ea4ef8840ce76b715f7a106449))
+
 ## [1.4.0](https://github.com/airone01/flake/compare/cetus-v1.3.0...cetus-v1.4.0) (2026-12-13)
 
 

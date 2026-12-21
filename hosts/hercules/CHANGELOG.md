@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.5.0](https://github.com/airone01/flake/compare/hercules-v1.4.0...hercules-v1.5.0) (2026-12-21)
+
+
+### Features
+
+* **hercules:** uppies ([7e9af92](https://github.com/airone01/flake/commit/7e9af92583bad5343c15788b9d7a28dfe0a0fbaf))
+* uppies module ([c40d8c5](https://github.com/airone01/flake/commit/c40d8c5929df9ef9f7d8a546464b720a4809e347))
+
 ## [1.4.0](https://github.com/airone01/flake/compare/hercules-v1.3.0...hercules-v1.4.0) (2026-12-13)
 
 
