@@ -225,7 +225,7 @@ h2 {
   font-weight: 600;
   font-size: 1.3rem;
   color: $accent-dp;
-  margin: 1.6rem 0 0.75rem;
+  margin: 2rem 0 0.65rem;
 
   &.title {
     color: $ink;
@@ -234,9 +234,27 @@ h2 {
 }
 
 .subtitle {
-  margin-top: -0.4rem;
+  margin-top: -0.3rem;
   color: $ink-faint;
   font-size: 0.9rem;
+}
+
+// Body copy rhythm --------------------------------------------
+.container {
+  p {
+    margin: 0 0 1rem;
+    line-height: 1.65;
+  }
+
+  // caption lines (a lone <small>) hug the heading above them
+  p:has(> small:only-child) {
+    margin: -0.25rem 0 0.5rem;
+  }
+
+  // no stray gap at the very top of the article
+  > :first-child {
+    margin-top: 0;
+  }
 }
 
 // Links --------------------------------------------------------
@@ -280,7 +298,7 @@ hr {
 .container ul {
   list-style: none;
   padding-left: 0;
-  margin: 0.4rem 0;
+  margin: 0.5rem 0 1.1rem;
 }
 
 .container li {
