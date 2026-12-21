@@ -61,7 +61,7 @@
       router = false;
       ipv4 = "172.22.93.36";
       ipv6 = "fd32:6588:2f58::4";
-      publicKey = null;
+      publicKey = "FvZCxX5J+LZEteHE3s9HMyxt39yProL5X/2Rsv9z128=";
       privateKeyFile = "/var/lib/wireguard/mesh.key";
     };
   };
