@@ -3,7 +3,14 @@
 
 	<head>
 		<meta charset="utf-8">
+		<meta name="viewport" content="width=device-width, initial-scale=1">
 		<title>Website Among the Websites</title>
+
+    <meta name="theme-color" content="#2ba3e6">
+
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@500;600;700&family=Nunito:wght@400;600;700;800&display=swap">
 
     <link rel="stylesheet" href="{{ get_url(path="style.css", trailing_slash=false) | safe }}">
 
@@ -17,23 +24,34 @@
 
 	<body>
     <main class="tcontainer">
-      <header class="connection-indicator">
-        Hi! You are currently connected through the <em>clearweb</em>.
-      </header>
+      <div class="status-bar">
+        <div class="status-seg status-clock">
+          <span id="clock-time">--:--</span>
+          <span id="clock-date"></span>
+        </div>
+        <div class="status-seg status-conn">
+          <span class="signal" aria-hidden="true"></span>
+          <span>clearweb</span>
+        </div>
+      </div>
 
-		  <section>
-        <h1 class="title">
-          <a href="{{ get_url(path='/') }}"><img src="https://github.com/airone01.png" /></a> Website Among the Websites
-        </h1>
+			<section>
+        <header class="masthead">
+          <a class="avatar" href="{{ get_url(path='/') }}"><img src="https://github.com/airone01.png" alt="airone01" /></a>
+          <div class="masthead-text">
+            <h1 class="title">Website Among the Websites</h1>
+            <p class="greeting">Hi! Make yourself at home.</p>
+          </div>
+        </header>
 
-		  	<div class="container">
-		  		{% block content %} {% endblock content %}
-		  	</div>
+				<div class="container">
+					{% block content %} {% endblock content %}
+				</div>
 
         <p id="k">
-          ↑↑↓↓←→←→BA
+          ↑ ↑ ↓ ↓ ← → ← → B A
         </p>
-		  </section>
+			</section>
     </main>
 
     <footer>Running on Zola {{ zola_version }}</footer>
@@ -41,12 +59,29 @@
     <div id="secret-popup" popover>
       <p>This action will take you to a website I like<span id="secret-site"></span>.</p>
       <div>
-        {# konami.js swaps in a random site from data/sites.toml #}
         <a id="secret-link" class="b" target="_blank" rel="noopener noreferrer" href="{{ get_url(path='@/blog/sites.md') }}">Get me there</a>
         <button class="b" popovertarget="secret-popup">Nevermind…</button>
       </div>
     </div>
 	</body>
+
+  <script>
+    (function () {
+      const t = document.getElementById("clock-time");
+      const d = document.getElementById("clock-date");
+      const days = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+      const mon = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+      function tick() {
+        const n = new Date();
+        const hh = String(n.getHours()).padStart(2, "0");
+        const mm = String(n.getMinutes()).padStart(2, "0");
+        if (t) t.textContent = hh + ":" + mm;
+        if (d) d.textContent = days[n.getDay()] + " " + n.getDate() + " " + mon[n.getMonth()];
+      }
+      tick();
+      setInterval(tick, 1000 * 15);
+    })();
+  </script>
 
   {% set sites = load_data(path="data/sites.toml") %}
   <script id="sites" type="application/json">{{ sites.site | json_encode | safe }}</script>
