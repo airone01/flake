@@ -1,5 +1,24 @@
 # Changelog
 
+## [14.8.0](https://github.com/airone01/flake/compare/flake-v14.7.0...flake-v14.8.0) (2026-12-21)
+
+
+### Features
+
+* **lyra:** wg mesh ([abb74bf](https://github.com/airone01/flake/commit/abb74bf426debc567ebbca32bacc1fc3ac577a4c))
+* package uppies ([c55cf7d](https://github.com/airone01/flake/commit/c55cf7d8f049bcfd61fc387087011424b43fd01c))
+* uppies module ([c40d8c5](https://github.com/airone01/flake/commit/c40d8c5929df9ef9f7d8a546464b720a4809e347))
+
+
+### Bug Fixes
+
+* **cetus:** firewall rules for ssh ([52a729c](https://github.com/airone01/flake/commit/52a729c7157d29ea4ef8840ce76b715f7a106449))
+* dn42 mesh routes ([60fc07e](https://github.com/airone01/flake/commit/60fc07e9e288d453cc56ed79c03634312d87913a))
+* harden mesh ([3d6a66c](https://github.com/airone01/flake/commit/3d6a66c5b68e9ece6196e15b90d47f2c5ae64342))
+* mesh routes bug ([1947b5b](https://github.com/airone01/flake/commit/1947b5bb544110ac3dff93862df0cf3b00c4cc44))
+* routes cleanup ([8f03641](https://github.com/airone01/flake/commit/8f0364190cf3a3c7a42ff37c84fb8b6585df2475))
+* update mesh addresses for dn42 ([0f8d269](https://github.com/airone01/flake/commit/0f8d269be7c3b612b48e3165a3f42efad2775a5a))
+
 ## [14.7.0](https://github.com/airone01/flake/compare/flake-v14.6.0...flake-v14.7.0) (2026-12-13)
 
 
