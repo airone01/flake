@@ -1,5 +1,8 @@
-_: let
-  cetus = (import ../../mods/net/mesh/registry.nix).nodes.cetus.ipv4;
+{lib, ...}: let
+  mesh = import ../../mods/net/mesh/lib.nix {inherit lib;};
+  registryNodes = (import ../../mods/net/mesh/registry.nix).nodes;
+  cetusIPv4 = registryNodes.cetus.ipv4;
+  herculesIPv4 = registryNodes.hercules.ipv4;
 in {
   imports = [
     ../../mods/user-env.nix
@@ -20,9 +23,29 @@ in {
   system.stateVersion = "24.05"; # never change this
   time.timeZone = "Europe/Paris";
 
-  services.uppies.enable = true;
+  services.uppies = {
+    address = herculesIPv4;
+    enable = true;
+  };
+  systemd.services.uppies = {
+    after = ["mesh-address.service"];
+    wants = ["mesh-address.service"];
+  };
+  networking.firewall.interfaces = mesh.allowTCP "hercules" [8080];
 
-  services.traefik.dynamicConfigOptions.http = {
+  services.traefik.dynamicConfigOptions.http = let
+    statusPath = slug:
+      lib.concatStringsSep " || " [
+        "Path(`/`)"
+        "Path(`/s/${slug}`)"
+        "PathPrefix(`/s/${slug}/`)"
+        "PathPrefix(`/static/`)"
+        "Path(`/theme.css`)"
+        "Path(`/favicon.ico`)"
+        "Path(`/logo`)"
+        "Path(`/robots.txt`)"
+      ];
+  in {
     routers = {
       searchix = {
         rule = "Host(`searchix.air1.one`)";
@@ -48,12 +71,25 @@ in {
         entryPoints = ["websecure"];
         tls.certResolver = "le";
       };
+      ftstatus = {
+        rule = "Host(`42status.air1.one`) && Method(`GET`) && (${statusPath "ft"})";
+        service = "uppies";
+        entryPoints = ["websecure"];
+        tls.certResolver = "le";
+      };
+      status = {
+        rule = "Host(`status.air1.one`) && Method(`GET`) && (${statusPath "main"})";
+        service = "uppies";
+        entryPoints = ["websecure"];
+        tls.certResolver = "le";
+      };
     };
     services = {
-      searchix.loadBalancer.servers = [{url = "http://${cetus}:3033";}]; # Anubis on Cetus
-      gitea.loadBalancer.servers = [{url = "http://${cetus}:3031";}]; # Anubis on Cetus
-      mcheads.loadBalancer.servers = [{url = "http://${cetus}:8080";}]; # MCHeads on Cetus
-      lstr.loadBalancer.servers = [{url = "http://${cetus}:8433";}]; # lstr CI on Cetus
+      searchix.loadBalancer.servers = [{url = "http://${cetusIPv4}:3033";}];
+      gitea.loadBalancer.servers = [{url = "http://${cetusIPv4}:3031";}];
+      mcheads.loadBalancer.servers = [{url = "http://${cetusIPv4}:8080";}];
+      lstr.loadBalancer.servers = [{url = "http://${cetusIPv4}:8433";}];
+      uppies.loadBalancer.servers = [{url = "http://${herculesIPv4}:8080";}];
     };
   };
 
