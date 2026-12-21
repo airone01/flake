@@ -1,68 +1,59 @@
-$p-black: oklch(5% 0 90);
-$p-white: oklch(98% 0 90);
-$p-darkgreen: oklch(62.2% 0.195 138.6);
-$p-green: oklch(78.8% 0.268 142.5);
-$p-teal: oklch(71.6% 0.134 175.9);
-$p-cyan: oklch(82.4% 0.141 194.8);
-$p-darkred: oklch(45.8% 0.169 33);
-$p-red: oklch(57.1% 0.234 29.2);
-$p-purple: oklch(51.6% 0.248 319.3);
-$p-magenta: oklch(63.8% 0.293 328.4);
-$p-darkyellow: oklch(71.1% 0.146 95.5);
-$p-yellow: oklch(88.1% 0.192 109.8);
-$p-blue-gray: oklch(60.7% 0.03 285.5);
-$p-beige-gray: oklch(80% 0.041 107.3);
+// Inspired by the company that sells reskins of games at 70$
+// (the one that makes handhelds)
 
-$base-b: $p-black;
-$base-f: $p-white;
+// Palette ------------------------------------------------------
+$ink: #35414f; // primary text
+$ink-soft: #71808f; // muted text
+$ink-faint: #9aa8b6;
 
-// @font-face {
-//   font-family: "MonoMEK Text";
-//   src:
-//     local("MonoMEK Text"),
-//     url("./fonts/MonoMEK-Text.woff2") format("woff2"),
-//     url("./fonts/MonoMEK-Text.otf") format("otf"),
-//     monospace;
-//   font-weight: normal;
-//   font-style: normal;
-// }
-//
-// @font-face {
-//   font-family: "MonoMEK Dings";
-//   src:
-//     local("MonoMEK Dings"),
-//     url("./fonts/MonoMEK-Dings.woff2") format("woff2"),
-//     url("./fonts/MonoMEK-Dings.otf") format("otf"),
-//     monospace;
-//   font-weight: normal;
-//   font-style: normal;
-// }
+$sky-1: #cfe6fa; // page gradient, top
+$sky-2: #e7f1fb; // page gradient, mid
+$sky-3: #f6fafe; // page gradient, bottom
 
-.ding {
-  // font-family: "MonoMEK Dings", monospace;
+$card: #ffffff;
+$card-hi: #fbfdff; // card gloss highlight
+$card-edge: #d2e0ee; // card border
+$row-hover: #eaf5fd;
 
-  &--i {
-    margin-right: 0.2rem;
-  }
+$accent: #2ba3e6;
+$accent-dk: #1a81c4;
+$accent-dp: #136299;
+$accent-soft: #e7f4fd;
+
+$green: #54c27a;
+$pink: #f27aa6;
+$yellow: #f3bd45;
+$orange: #f0954a;
+$red: #ec6a6a;
+
+$shadow: rgba(42, 82, 120, 0.18);
+$shadow-soft: rgba(42, 82, 120, 0.1);
+
+// Fonts -------------------------------------------------------
+$font-body:
+  "Nunito",
+  "Segoe UI",
+  system-ui,
+  -apple-system,
+  sans-serif;
+$font-disp: "Baloo 2", "Nunito", system-ui, sans-serif;
+
+// Reusable gloss ----------------------------------------------
+@mixin glossy($c1, $c2) {
+  background: linear-gradient(180deg, $c1 0%, $c2 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.85),
+    0 2px 0 rgba(0, 0, 0, 0.04);
 }
 
+// Base ---------------------------------------------------------
 html,
 body {
   height: 100%;
 }
 
 html {
-  // $bg-size: 86px;
-  // $c1: $p-black;
-  // $c2: oklch(13% 0 90);
-  // $c3: oklch(17% 0 90);
-  // background:
-  //   repeating-conic-gradient(from 30deg, #0000 0 120deg, $c3 0 50%)
-  //     calc($bg-size / 2) calc($bg-size * tan(30deg) / 2),
-  //   repeating-conic-gradient(from 30deg, $c1 0 60deg, $c2 0 120deg, $c3 0 50%);
-  // background-size: $bg-size calc($bg-size * tan(30deg));
-
-  // font-family: "MonoMek Text", monospace;
+  background: linear-gradient(180deg, $sky-1 0%, $sky-2 38%, $sky-3 100%) fixed;
 }
 
 body {
@@ -71,27 +62,100 @@ body {
   align-items: center;
   justify-content: space-between;
   min-height: 100vh;
-  gap: 2rem;
-
+  gap: 1.5rem;
   margin: 0;
+  padding: 0;
 
-  font-family: monospace;
-  font-size: 1.1rem;
+  font-family: $font-body;
+  font-size: 1.05rem;
+  line-height: 1.6;
+  color: $ink;
 
-  background-color: $base-b;
-
-  color: $base-f;
+  -webkit-font-smoothing: antialiased;
 }
 
+// Layout -------------------------------------------------------
+.tcontainer {
+  width: 100%;
+  flex-grow: 1;
+  margin-inline: auto;
+  padding: 1.25rem 1rem 0;
+
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+
+  @media (min-width: 640px) {
+    max-width: 680px;
+  }
+  @media (min-width: 1024px) {
+    max-width: 760px;
+  }
+}
+
+// Status bar ---------------------------------------------------
+.status-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+
+  padding: 0.5rem 1rem;
+  border-radius: 999px;
+  border: 1px solid $card-edge;
+  color: $ink-soft;
+  font-size: 0.9rem;
+  font-weight: 700;
+
+  @include glossy($card, #eef5fc);
+}
+
+.status-seg {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.status-clock {
+  #clock-time {
+    color: $ink;
+    font-family: $font-disp;
+    font-size: 1.05rem;
+    letter-spacing: 0.02em;
+  }
+  #clock-date {
+    color: $ink-faint;
+    text-transform: uppercase;
+    font-size: 0.78rem;
+    letter-spacing: 0.08em;
+  }
+}
+
+.status-conn {
+  text-transform: lowercase;
+  letter-spacing: 0.02em;
+
+  .signal {
+    width: 0.65rem;
+    height: 0.65rem;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #a6e6bd, $green);
+    box-shadow: 0 0 0 3px rgba($green, 0.25);
+  }
+}
+
+// Cards ("channels") ------------------------------------------
 section {
-  border-style: double;
-  border-radius: 0.3em;
-  border-color: $p-beige-gray;
+  position: relative;
+  border: 1px solid $card-edge;
+  border-radius: 22px;
+  padding: 1.75rem;
 
-  background: $p-black;
-
-  padding: 1rem;
-  border-width: 0.3rem;
+  background: linear-gradient(180deg, $card-hi 0%, $card 22%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 14px 34px $shadow,
+    0 2px 6px $shadow-soft;
 
   > :last-child {
     padding-bottom: 0;
@@ -99,253 +163,382 @@ section {
   }
 }
 
-.connection-indicator {
-  font-size: 0.95rem;
-  opacity: 50%;
-}
-
-footer {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-
-  padding: 0.5rem 0;
-  width: 100%;
-  flex: none;
-
-  border-top: 0.5px solid oklch(60.7% 0.03 285.5 / 0.2);
-  color: $p-blue-gray;
-  overflow: clip;
-
-  font-size: 0.8rem;
-}
-
-h1 {
+// Grouped article header --------------------------------------
+.masthead {
   display: flex;
   align-items: center;
   gap: 1rem;
+  margin-bottom: 1.5rem;
+  padding: 1rem 1.1rem;
+  border: 1px solid $card-edge;
+  border-radius: 16px;
+  background: linear-gradient(180deg, #ffffff 0%, $accent-soft 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
 
+.masthead-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  min-width: 0;
+}
+
+h1.title {
   margin: 0;
+  font-family: $font-disp;
+  font-weight: 700;
+  font-size: 1.6rem;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  color: $ink;
+}
 
-  font-weight: bold;
-  // font-size: 1.5rem;
-  text-transform: uppercase;
+.greeting {
+  margin: 0;
+  color: $ink-soft;
+  font-size: 0.98rem;
+}
+
+// App-icon tile for the avatar
+.avatar {
+  flex: none;
+  display: block;
+  line-height: 0;
+  border: none;
 
   img {
-    height: 1.5em;
-    width: auto;
-    border-radius: 0.1em;
+    width: 3.25rem;
+    height: 3.25rem;
+    border-radius: 15px;
+    border: 1px solid rgba(42, 82, 120, 0.1);
+    filter: drop-shadow(0 3px 5px rgba(42, 82, 120, 0.28));
+    transition: transform 0.12s ease;
+  }
+
+  &:hover img {
+    transform: translateY(-1px) scale(1.02);
   }
 }
 
 h2 {
-  // font-size: 1.2rem;
-  margin-bottom: 0.7rem;
+  font-family: $font-disp;
+  font-weight: 600;
+  font-size: 1.3rem;
+  color: $accent-dp;
+  margin: 1.6rem 0 0.75rem;
+
+  &.title {
+    color: $ink;
+    margin-top: 0;
+  }
 }
 
+.subtitle {
+  margin-top: -0.4rem;
+  color: $ink-faint;
+  font-size: 0.9rem;
+}
+
+// Links --------------------------------------------------------
 a {
-  color: $p-red;
-  text-decoration-style: dotted;
-  text-underline-offset: 0.2rem;
+  color: $accent-dk;
+  font-weight: 700;
+  text-decoration: none;
+  border-bottom: 2px solid rgba($accent, 0.25);
+  transition:
+    color 0.12s,
+    border-color 0.12s;
+
+  &:hover {
+    color: $accent-dp;
+    border-color: $accent;
+  }
 
   &:visited {
-    color: $p-darkred;
+    color: $accent-dp;
   }
-}
-
-ul {
-  list-style-type: square;
-
-  > li {
-    margin-bottom: 0.2rem;
-  }
-}
-
-small {
-  color: $p-blue-gray;
 }
 
 em {
-  color: $p-yellow;
+  font-style: normal;
+  font-weight: 800;
+  color: $accent-dk;
 }
 
-#k {
-  width: 100%;
-  margin: 0;
-  // padding-bottom: 0.5rem;
-  text-align: center;
-  color: $p-blue-gray;
-  letter-spacing: 0.2em;
+small {
+  color: $ink-faint;
 }
 
-.tcontainer {
-  width: 100%;
-  flex-grow: 1;
-
-  margin-inline: auto;
-
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: center;
-  gap: 1rem;
-
-  @media (min-width: 640px) {
-    max-width: 640px;
-  }
-
-  @media (min-width: 768px) {
-    max-width: 768px;
-  }
-
-  @media (min-width: 1024px) {
-    max-width: 1024px;
-  }
-
-  @media (min-width: 1280px) {
-    max-width: 1280px;
-  }
-
-  @media (min-width: 1536px) {
-    max-width: 1536px;
-  }
+hr {
+  border: none;
+  height: 1px;
+  margin: 1.6rem 0;
+  background: $card-edge;
 }
 
-code {
-  padding: 0.2rem 0.5rem;
-  border-radius: 0.1rem;
-  background-color: oklch(30% 0 90);
-  color: $p-darkyellow;
+// Lists as soft "channel" rows --------------------------------
+.container ul {
+  list-style: none;
+  padding-left: 0;
+  margin: 0.4rem 0;
 }
 
-.markdown-alert {
+.container li {
   position: relative;
+  padding: 0.45rem 0.75rem 0.45rem 1.8rem;
+  border-radius: 12px;
+  transition:
+    background 0.14s ease,
+    transform 0.14s ease;
 
-  margin-left: 0;
-  padding: 1.7rem 0 0 0.5rem;
+  &::before {
+    content: "";
+    position: absolute;
+    left: 0.65rem;
+    top: 0.95em;
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 4px;
+    background: linear-gradient(180deg, $accent, $accent-dk);
+    box-shadow: 0 1px 2px rgba($accent-dp, 0.4);
+  }
 
-  border-left: solid;
+  &:hover {
+    background: $row-hover;
+    transform: translateX(2px);
+  }
 
-  & > p {
+  // nested sublists smaller marker
+  ul {
+    margin: 0.25rem 0;
+    li::before {
+      background: linear-gradient(180deg, #bcd6e8, #90b7d2);
+      width: 0.4rem;
+      height: 0.4rem;
+      box-shadow: none;
+    }
+  }
+}
+
+// Inline code --------------------------------------------------
+code {
+  padding: 0.12rem 0.45rem;
+  border-radius: 7px;
+  border: 1px solid $card-edge;
+  background: #eef4fa;
+  color: $accent-dp;
+  font-size: 0.9em;
+  font-family: "Nunito", ui-monospace, monospace;
+}
+
+// Konami hint --------------------------------------------------
+#k {
+  width: fit-content;
+  margin: 1.5rem auto 0;
+  padding: 0.3rem 0.9rem;
+  border-radius: 999px;
+  border: 1px solid $card-edge;
+  background: #f1f7fc;
+  color: $ink-faint;
+  font-size: 0.8rem;
+  letter-spacing: 0.15em;
+  text-align: center;
+}
+
+// Markdown alert ----------------------------------------------
+%alert {
+  margin: 1.2rem 0;
+  padding: 0.9rem 1.1rem;
+  border: 1px solid $card-edge;
+  border-radius: 12px;
+  background: #f4f9fd;
+  color: $ink;
+
+  > :first-child {
     margin-top: 0;
   }
-
-  ::before {
-    position: absolute;
-    top: 0;
-    left: 0;
-
-    padding: 0.2rem 0.3rem;
-
-    font-size: 0.9rem;
-    font-weight: bold;
-
-    color: $base-b;
+  > :last-child {
+    margin-bottom: 0;
   }
 
-  &-note {
-    @extend .markdown-alert;
-    border-color: $p-teal;
-    ::before {
-      background-color: $p-teal;
-      content: "[!NOTE]";
-    }
-  }
-
-  &-tip {
-    @extend .markdown-alert;
-    border-color: $p-darkgreen;
-    ::before {
-      background-color: $p-darkgreen;
-      content: "[!TIP]";
-    }
-  }
-
-  &-important {
-    @extend .markdown-alert;
-    border-color: $p-yellow;
-    ::before {
-      background-color: $p-yellow;
-      content: "[!IMPORTANT]";
-    }
-  }
-
-  &-warning {
-    @extend .markdown-alert;
-    border-color: $p-darkyellow;
-    ::before {
-      background-color: $p-darkyellow;
-      content: "[!WARN]";
-    }
-  }
-
-  &-caution {
-    @extend .markdown-alert;
-    border-color: $p-darkred;
-    ::before {
-      background-color: $p-darkred;
-      content: "[!CAUTION]";
-    }
+  // the kind label, as a chip on its own line
+  &::before {
+    display: block;
+    width: fit-content;
+    margin-bottom: 0.6rem;
+    padding: 0.15rem 0.7rem;
+    border-radius: 999px;
+    font-family: $font-disp;
+    font-size: 0.72rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    color: #fff;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35);
   }
 }
 
+.markdown-alert-note {
+  @extend %alert;
+  border-color: rgba($accent, 0.45);
+  background: $accent-soft;
+  &::before {
+    background: linear-gradient(180deg, lighten($accent, 6%), $accent);
+    content: "NOTE";
+  }
+}
+.markdown-alert-tip {
+  @extend %alert;
+  border-color: rgba($green, 0.45);
+  background: #ecf9f0;
+  &::before {
+    background: linear-gradient(180deg, lighten($green, 6%), $green);
+    content: "TIP";
+  }
+}
+.markdown-alert-important {
+  @extend %alert;
+  border-color: rgba($pink, 0.45);
+  background: #fdeef4;
+  &::before {
+    background: linear-gradient(180deg, lighten($pink, 6%), $pink);
+    content: "IMPORTANT";
+  }
+}
+.markdown-alert-warning {
+  @extend %alert;
+  border-color: rgba($orange, 0.45);
+  background: #fdf2e8;
+  &::before {
+    background: linear-gradient(180deg, lighten($orange, 6%), $orange);
+    content: "WARNING";
+  }
+}
+.markdown-alert-caution {
+  @extend %alert;
+  border-color: rgba($red, 0.45);
+  background: #fdecec;
+  &::before {
+    background: linear-gradient(180deg, lighten($red, 6%), $red);
+    content: "CAUTION";
+  }
+}
+
+// Plain blockquotes
+blockquote:not([class]) {
+  @extend %alert;
+  background: #f1f6fb;
+  color: $ink-soft;
+  &::before {
+    display: none;
+  }
+}
+
+// Footer -------------------------------------------------------
+footer {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  flex: none;
+  padding: 0.9rem 0;
+
+  color: $ink-soft;
+  font-size: 0.82rem;
+  font-weight: 700;
+
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(255, 255, 255, 0.75) 100%
+  );
+  border-top: 1px solid rgba($accent, 0.15);
+}
+
+// Glossy buttons ----------------------------------------------
+%btn {
+  display: inline-block;
+  padding: 0.5rem 1.2rem;
+  border: 1px solid $accent-dk;
+  border-radius: 999px;
+  color: #fff;
+  font-family: $font-disp;
+  font-size: 1rem;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: none;
+
+  @include glossy(lighten($accent, 8%), $accent-dk);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.5),
+    0 3px 0 $accent-dp,
+    0 5px 10px $shadow;
+  transition:
+    transform 0.08s ease,
+    box-shadow 0.08s ease;
+
+  &:hover {
+    filter: brightness(1.05);
+  }
+
+  &:active {
+    transform: translateY(3px);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.5),
+      0 0 0 $accent-dp,
+      0 2px 5px $shadow;
+  }
+}
+
+// Secret popup ------------------------------------------------
+// Will probably recycle for other stuff
 #secret-popup {
-  background: $p-black;
-  color: $p-white;
-  border: 0.15rem solid $p-darkred;
-  padding: 0 0 0.1rem 0;
+  margin: auto;
+  padding: 0;
+  max-width: 22rem;
+  border: 1px solid $card-edge;
+  border-radius: 20px;
+  background: linear-gradient(180deg, $card-hi, $card 30%);
+  color: $ink;
+  box-shadow: 0 24px 60px rgba(28, 58, 92, 0.35);
+  overflow: hidden;
 
   &::backdrop {
-    backdrop-filter: grayscale(75%) blur(4px);
+    backdrop-filter: blur(4px) saturate(0.9);
+    background: rgba(90, 120, 150, 0.25);
   }
 
-  & > p {
+  > p {
     margin: 0;
-    padding: 0.5rem;
+    padding: 1.25rem 1.25rem 1rem;
+    font-weight: 700;
+    text-align: center;
   }
 
-  & > div {
+  > div {
     display: flex;
-    width: 100%;
-    justify-content: space-evenly;
+    gap: 0.75rem;
+    justify-content: center;
+    padding: 0 1.25rem 1.25rem;
   }
 
-  & > div > .b {
-    padding: 0.1rem;
-    text-decoration: none;
-    color: $p-white;
-    background: none;
-    border: none;
-    padding: none;
-    font-size: 1rem;
-    font-family: monospace;
+  .b {
+    @extend %btn;
 
-    &::before,
-    &::after {
-      display: inline-block;
-      opacity: 0%;
-      font-weight: bold;
-    }
-    &::before {
-      content: ">";
-      padding-right: 0.5rem;
-    }
-    &::after {
-      content: "<";
-      padding-left: 0.5rem;
-    }
+    &[popovertarget] {
+      border-color: $card-edge;
+      color: $ink-soft;
+      @include glossy(#ffffff, #e8eef4);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.8),
+        0 3px 0 #c7d4e0,
+        0 5px 10px $shadow-soft;
 
-    &:hover,
-    &:focus {
-      &::before,
-      &::after {
-        opacity: 100%;
+      &:active {
+        box-shadow:
+          inset 0 1px 0 rgba(255, 255, 255, 0.8),
+          0 0 0 #c7d4e0,
+          0 2px 5px $shadow-soft;
       }
     }
-
-    // border-style: solid;
-    // border-color: $p-blue-gray;
-    // border-width: 1px;
-    // border-radius: 0;
   }
 }
