@@ -10,7 +10,7 @@
 
 use std::{
     collections::{HashMap, HashSet},
-    fs::{self, File},
+    fs::{self, File, OpenOptions},
     io::{BufRead as _, BufReader, Write as _},
     path::{Path, PathBuf},
     process::{Command, Stdio},
@@ -208,7 +208,6 @@ struct Build<'a> {
     /// Derivations that started building, in that order
     started: Vec<String>,
     machines: HashMap<String, String>,
-    logs: HashMap<String, File>,
     errors: Vec<String>,
     building: Vec<bool>,
     settled: Vec<bool>,
@@ -226,11 +225,12 @@ impl Build<'_> {
                     return;
                 }
                 let _ = writeln!(self.build_log, "building '{drv}'");
-                match File::create(self.drv_dir.join(drv_log_name(&drv))) {
-                    Ok(f) => {
-                        self.logs.insert(drv.clone(), f);
-                    }
-                    Err(err) => warn!("Failed to create the log of {drv}: {err}"),
+                // Create (truncate) the log now so a derivation that emits no
+                // lines still gets an empty log. Each line then reopens it in
+                // append mode, so only one derivation log is ever open at once
+                // (a large build can touch thousands of them).
+                if let Err(err) = File::create(self.drv_dir.join(drv_log_name(&drv))) {
+                    warn!("Failed to create the log of {drv}: {err}");
                 }
                 self.started.push(drv.clone());
                 for (i, t) in self.todo.iter().enumerate() {
@@ -241,8 +241,17 @@ impl Build<'_> {
                 }
             }
             Event::Line { id, line } => {
-                if let Some(log) = self.activities.get(&id).and_then(|d| self.logs.get_mut(d)) {
-                    let _ = writeln!(log, "{line}");
+                if let Some(drv) = self.activities.get(&id) {
+                    match OpenOptions::new()
+                        .create(true)
+                        .append(true)
+                        .open(self.drv_dir.join(drv_log_name(drv)))
+                    {
+                        Ok(mut log) => {
+                            let _ = writeln!(log, "{line}");
+                        }
+                        Err(err) => warn!("Failed to append to the log of {drv}: {err}"),
+                    }
                 }
             }
             Event::Stop { id } => {
@@ -433,7 +442,6 @@ pub fn build(job_dir: &Path, todo: &[Todo], report: &mut impl Report) -> Result<
         activities: HashMap::new(),
         started: Vec::new(),
         machines: HashMap::new(),
-        logs: HashMap::new(),
         errors: Vec::new(),
         building: vec![false; todo.len()],
         settled: vec![false; todo.len()],
@@ -609,7 +617,6 @@ mod tests {
             activities: HashMap::new(),
             started: Vec::new(),
             machines: HashMap::new(),
-            logs: HashMap::new(),
             errors: Vec::new(),
             building: vec![false; 2],
             settled: vec![false; 2],
