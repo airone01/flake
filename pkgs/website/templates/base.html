@@ -117,34 +117,119 @@
       const connToggle = document.getElementById("conn-toggle");
       const cartToggle = document.getElementById("cart-toggle");
       if (!bar) return;
+      const dock = bar.closest(".status-dock");
+      const tray = document.getElementById("cart-tray");
+      const trayInner = tray ? tray.querySelector(".status-tray-inner") : null;
 
-      // the two panels are mutually exclusive
-      function setMode(mode) {
-        bar.classList.toggle("is-open", mode === "info");
-        bar.classList.toggle("is-tray", mode === "tray");
+      // the clearweb info panel
+      function setInfo(open) {
+        bar.classList.toggle("is-open", open);
+        if (open) bar.classList.remove("is-tray", "from-drag");
         if (connToggle)
-          connToggle.setAttribute("aria-expanded", mode === "info" ? "true" : "false");
+          connToggle.setAttribute("aria-expanded", open ? "true" : "false");
+        if (open && cartToggle) cartToggle.setAttribute("aria-expanded", "false");
+      }
+      // the cartridge tray; viaDrag suppresses the pop-in entrance animation
+      function setTray(open, viaDrag) {
+        bar.classList.toggle("is-tray", open);
+        bar.classList.toggle("from-drag", !!(open && viaDrag));
+        if (open) {
+          bar.classList.remove("is-open");
+          if (connToggle) connToggle.setAttribute("aria-expanded", "false");
+        }
         if (cartToggle)
-          cartToggle.setAttribute("aria-expanded", mode === "tray" ? "true" : "false");
+          cartToggle.setAttribute("aria-expanded", open ? "true" : "false");
       }
 
       if (connToggle)
         connToggle.addEventListener("click", function (e) {
           e.stopPropagation();
-          setMode(bar.classList.contains("is-open") ? null : "info");
+          setInfo(!bar.classList.contains("is-open"));
         });
-      if (cartToggle)
+
+      // Draggable / pullable handle — pointer events cover mouse + touch
+      if (cartToggle && dock && tray && trayInner) {
+        let dragging = false,
+          pid = null,
+          startY = 0,
+          moved = 0,
+          startOpen = false,
+          trayH = 1,
+          suppressClick = false;
+
+        cartToggle.addEventListener("pointerdown", function (e) {
+          dragging = true;
+          pid = e.pointerId;
+          startY = e.clientY;
+          moved = 0;
+          suppressClick = false;
+          startOpen = bar.classList.contains("is-tray");
+          trayH = trayInner.scrollHeight || 1;
+          dock.classList.add("is-dragging");
+          bar.classList.remove("is-open");
+          if (connToggle) connToggle.setAttribute("aria-expanded", "false");
+          tray.style.gridTemplateRows = (startOpen ? 1 : 0) + "fr";
+          try {
+            cartToggle.setPointerCapture(pid);
+          } catch (_) {}
+        });
+
+        cartToggle.addEventListener("pointermove", function (e) {
+          if (!dragging) return;
+          const dy = e.clientY - startY;
+          moved = Math.max(moved, Math.abs(dy));
+          let k = (startOpen ? 1 : 0) + dy / trayH;
+          k = Math.max(0, Math.min(1, k));
+          tray.style.gridTemplateRows = k + "fr";
+        });
+
+        function end() {
+          if (!dragging) return;
+          dragging = false;
+          try {
+            cartToggle.releasePointerCapture(pid);
+          } catch (_) {}
+          const rows = tray.style.gridTemplateRows;
+          const k = rows ? parseFloat(rows) : startOpen ? 1 : 0;
+          tray.style.gridTemplateRows = "";
+          dock.classList.remove("is-dragging");
+          if (moved < 6) {
+            // a tap — let the click handler toggle it
+            return;
+          }
+          suppressClick = true;
+          setTimeout(function () {
+            suppressClick = false;
+          }, 400);
+          setTray(k > 0.4, true);
+        }
+        cartToggle.addEventListener("pointerup", end);
+        cartToggle.addEventListener("pointercancel", end);
+
+        // tap (mouse/touch) and keyboard activation both land here
         cartToggle.addEventListener("click", function (e) {
           e.stopPropagation();
-          setMode(bar.classList.contains("is-tray") ? null : "tray");
+          if (suppressClick) {
+            suppressClick = false;
+            e.preventDefault();
+            return;
+          }
+          setTray(!bar.classList.contains("is-tray"), false);
         });
+      }
 
       document.addEventListener("click", function (e) {
         const onTab = cartToggle && cartToggle.contains(e.target);
-        if (!bar.contains(e.target) && !onTab) setMode(null);
+        if (!bar.contains(e.target) && !onTab) {
+          setInfo(false);
+          setTray(false, false);
+        }
       });
       document.addEventListener("keydown", function (e) {
-        if (e.key === "Escape") setMode(null);
+        if (e.key === "Escape") {
+          setInfo(false);
+          setTray(false, false);
+        }
       });
     })();
   </script>

@@ -296,6 +296,15 @@ body {
   grid-template-rows: 1fr;
 }
 
+// while dragging the handle, the tray follows the pointer with no lag,
+// and the pulled-open tray skips the pop-in entrance
+.status-dock.is-dragging .status-tray {
+  transition: none;
+}
+.status-bar.is-tray.from-drag .cart {
+  animation: none;
+}
+
 // Cartridge handle + tray -------------------------------------
 .status-dock {
   position: sticky;
@@ -326,10 +335,17 @@ body {
   border-radius: 4px 4px 9px 9px;
   background: linear-gradient(180deg, #eef3f8, #d9e3ed);
   box-shadow: 0 3px 6px rgba(42, 82, 120, 0.18);
-  cursor: pointer;
+  cursor: grab;
+  touch-action: none; // let the handle own vertical drags instead of scrolling
+  user-select: none;
+  -webkit-user-select: none;
   transition:
     transform 0.22s cubic-bezier(0.34, 1.5, 0.6, 1),
     box-shadow 0.2s ease;
+
+  &:active {
+    cursor: grabbing;
+  }
 
   &:hover {
     transform: translate(-50%, 90%); // pulls down a little on hover

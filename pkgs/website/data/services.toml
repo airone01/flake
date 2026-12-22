@@ -1,26 +1,26 @@
 # Services as cartridges
 
 [[service]]
-name  = "Searchix"
-url   = "https://searchix.air1.one/"
+name = "Searchix"
+url = "https://searchix.air1.one/"
 image = "/images/carts/searchix.png"
 
 [[service]]
-name  = "LSTR"
-url   = "https://lstr.air1.one/"
+name = "LSTR"
+url = "https://lstr.air1.one/"
 image = "/images/carts/lstr.png"
 
 [[service]]
-name  = "mchead"
-url   = "https://mc.air1.one/avatar/c418?size=256"
+name = "mchead"
+url = "https://mc.air1.one/avatar/c418?size=256"
 image = "/images/carts/mchead.png"
 
 [[service]]
-name  = "anubis"
-url   = "https://anubis.techaro.lol/"
+name = "anubis"
+url = "https://anubis.techaro.lol/"
 image = "/images/carts/anubis.png"
 
 [[service]]
-name  = "cub3d"
-url   = "https://air1.one/cub3d"
+name = "cub3d"
+url = "https://air1.one/cub3d"
 image = "/images/carts/cub3d.jpg"
