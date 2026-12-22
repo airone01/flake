@@ -33,6 +33,7 @@
   };
 in rec {
   inherit nodes;
+  inherit (registry) domain;
 
   # Ranges Babel accepts host routes from, as lists (the registry may give one
   # range or several, to renumber).
@@ -49,6 +50,12 @@ in rec {
 
   # Links of `host` waiting for a public key.
   pendingLinksOf = host: lib.filter (l: touches host l && !(ready l)) links;
+
+  # networking.hosts for every host: each of its addresses (secondary ones
+  # too) to <name>.<domain> and <name>.
+  hostEntries = lib.zipAttrsWith (_: lib.concatLists) (lib.concatMap (name:
+    map (a: {${a} = ["${name}.${registry.domain}" name];})
+    (addressesOf name "ipv4" ++ addressesOf name "ipv6")) (lib.attrNames nodes));
 
   interfacesOf = host: map (l: l.ifname) (linksOf host);
 

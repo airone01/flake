@@ -10,6 +10,13 @@
   # deploy everywhere, swap main and secondary, deploy, then drop the old
   # range and addresses and deploy again. A change of ranges restarts Babel,
   # which cuts each host off for a few seconds.
+  # Hosts are <name>.<domain> (and plain <name>) on every mesh host, through
+  # /etc/hosts. The zone in DN42 later, served from the same data, so the
+  # names stay the same
+  # TODO: When registering on DN42 registry, need the routers as
+  # nservers once a peer is up.
+  domain = "r1.dn42";
+
   prefixes = {
     ipv4 = "172.22.93.32/27";
     ipv6 = "fd32:6588:2f58::/48";
