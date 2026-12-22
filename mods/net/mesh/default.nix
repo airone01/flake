@@ -195,6 +195,9 @@ in {
       extraForwardRules = lib.mkIf node.router forwardRules;
     };
     nftables.enable = lib.mkIf node.router true;
+
+    # Every host by name, see `domain` in ./registry.nix
+    hosts = mesh.hostEntries;
   };
 
   boot.kernel.sysctl = lib.mkIf node.router {

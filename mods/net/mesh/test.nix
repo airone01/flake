@@ -55,6 +55,7 @@
     // extra;
 
   registry = {
+    domain = "mesh.test";
     prefixes = {
       ipv4 = ["10.42.0.0/24" "10.43.0.0/24"];
       ipv6 = ["fd42::/48" "fd43::/48"];
@@ -95,6 +96,13 @@
 
   meshWith = reg: name: {
     imports = [(import ./. {registry = reg;})];
+    # Full names only: the bare ones stay the test network's, which the
+    # WireGuard endpoints dial.
+    networking.hosts = pkgs.lib.mkForce (pkgs.lib.mapAttrs (_: pkgs.lib.take 1)
+      (import ./lib.nix {
+        inherit (pkgs) lib;
+        registry = reg;
+      }).hostEntries);
     environment.etc."wg-mesh.key" = {
       text = keys.${name}.private;
       mode = "0400";
@@ -178,6 +186,11 @@ in
           for m in (hub, leafa, leafb):
               for addr in ("10.42.0.1", "10.42.0.2", "10.42.0.3", "fd42::1", "fd42::2", "fd42::3"):
                   m.wait_until_succeeds(f"ping -c1 -W1 {addr}", timeout=60)
+
+      with subtest("hosts are reachable by name"):
+          leafb.succeed("getent ahostsv4 leafa.mesh.test | grep -q '^10.42.0.2 '")
+          leafb.succeed("ping -c1 -W1 hub.mesh.test")
+          leafb.succeed("ping -6 -c1 -W1 leafa.mesh.test")
 
       with subtest("secondary addresses are reachable too"):
           for m in (hub, leafa, leafb):
