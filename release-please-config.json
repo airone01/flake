@@ -6,6 +6,10 @@
       "package-name": "flake",
       "exclude-paths": ["hosts", "pkgs"]
     },
+    "hosts/caelum": {
+      "release-type": "simple",
+      "package-name": "caelum"
+    },
     "hosts/cassiopeia": {
       "release-type": "simple",
       "package-name": "cassiopeia"
@@ -13,6 +17,10 @@
     "hosts/cetus": {
       "release-type": "simple",
       "package-name": "cetus"
+    },
+    "hosts/crux": {
+      "release-type": "simple",
+      "package-name": "crux"
     },
     "hosts/hercules": {
       "release-type": "simple",

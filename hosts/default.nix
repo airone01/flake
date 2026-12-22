@@ -11,7 +11,8 @@
       specialArgs = {inherit inputs mainUser;};
       modules = [
         {
-          networking.hostName = hostName;
+          # wins over modules that set one, like the TierHive one ("")
+          networking.hostName = lib.mkOverride 90 hostName;
           nixpkgs.hostPlatform = lib.mkDefault system;
           nixpkgs.overlays = [
             (import ../overlays {inherit inputs;})
@@ -28,4 +29,8 @@ in {
   lyra = mkHost "x86_64-linux" "lyra" "user";
 
   hercules = mkHost "aarch64-linux" "hercules" "rack";
+
+  # DN42 entry points
+  caelum = mkHost "x86_64-linux" "caelum" "rack";
+  crux = mkHost "x86_64-linux" "crux" "rack";
 }

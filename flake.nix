@@ -142,8 +142,7 @@
     nixosConfigurations = import ./hosts {inherit nixpkgs inputs;};
 
     deploy.nodes = let
-      # deploy-rs's lib on top of nixpkgs' deploy-rs binary, which is cached
-      # (the input's own package would have to be compiled)
+      # I'd rather use nixpkgs's deploy-rs binary than deploy-rs's, I don't want to compile
       deployLib = system:
         (import nixpkgs {
           inherit system;
@@ -158,14 +157,17 @@
           ];
         }).deploy-rs.lib;
 
-      mkNode = name: {hostname}: let
+      mkNode = name: {
+        hostname,
+        sshPort ? null,
+        remoteBuild ? true,
+      }: let
         cfg = self.nixosConfigurations.${name};
       in {
-        inherit hostname;
-        # sudo is disabled on all hosts, root login is key-only
+        inherit hostname remoteBuild;
+        sshOpts = nixpkgs.lib.optionals (sshPort != null) ["-p" (toString sshPort)];
         sshUser = "root";
         user = "root";
-        remoteBuild = true;
         profiles.system.path = (deployLib cfg.pkgs.stdenv.hostPlatform.system).activate.nixos cfg;
       };
     in
@@ -173,6 +175,17 @@
         # over the mesh: Cetus has no fixed public address
         cetus.hostname = (import ./mods/net/mesh/registry.nix).nodes.cetus.ipv4;
         hercules.hostname = "air1.one";
+        # The VPS are too small to build their own systems.
+        caelum = {
+          hostname = "57.129.106.133";
+          sshPort = 8261;
+          remoteBuild = false;
+        };
+        crux = {
+          hostname = "51.210.214.70";
+          sshPort = 8260;
+          remoteBuild = false;
+        };
       };
   };
 }
