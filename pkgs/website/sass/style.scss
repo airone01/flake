@@ -72,10 +72,12 @@ body {
   color: $ink;
 
   -webkit-font-smoothing: antialiased;
+  overflow-wrap: break-word;
 }
 
 // Layout -------------------------------------------------------
 .tcontainer {
+  box-sizing: border-box;
   width: 100%;
   flex-grow: 1;
   margin-inline: auto;
@@ -596,6 +598,7 @@ code {
   color: $accent-dp;
   font-size: 0.9em;
   font-family: "Nunito", ui-monospace, monospace;
+  overflow-wrap: anywhere;
 }
 
 // Konami hint --------------------------------------------------
