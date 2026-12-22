@@ -24,20 +24,40 @@
 
 	<body>
     <main class="tcontainer">
-      <div class="status-bar" id="status-bar">
-        <div class="status-row">
-          <div class="status-seg status-clock">
-            <span id="clock-time">--:--</span>
-            <span id="clock-date"></span>
+      <div class="status-dock">
+        <button type="button" class="cart-tab" id="cart-toggle" aria-expanded="false" aria-controls="cart-tray" aria-label="Show the services hosted here">
+          <span class="cart-tab-grip" aria-hidden="true"><span></span><span></span><span></span><span></span></span>
+        </button>
+
+        <div class="status-bar" id="status-bar">
+          <div class="status-row">
+            <div class="status-seg status-clock">
+              <span id="clock-time">--:--</span>
+              <span id="clock-date"></span>
+            </div>
+            <button type="button" class="status-seg status-conn" id="conn-toggle" aria-expanded="false" aria-controls="conn-info">
+              <span class="signal" aria-hidden="true"></span>
+              <span>clearweb</span>
+            </button>
           </div>
-          <button type="button" class="status-seg status-conn" id="conn-toggle" aria-expanded="false" aria-controls="conn-info">
-            <span class="signal" aria-hidden="true"></span>
-            <span>clearweb</span>
-          </button>
-        </div>
-        <div class="status-info" id="conn-info">
-          <div class="status-info-inner">
-            <p>You're connected over the plain, public internet. Maybe one day there'll be another way in.</p>
+
+          <div class="status-info" id="conn-info">
+            <div class="status-info-inner">
+              <p>You're connected over the plain, public internet. Maybe one day there'll be another way in.</p>
+            </div>
+          </div>
+
+          <div class="status-tray" id="cart-tray">
+            <div class="status-tray-inner">
+              <div class="cart-grid">
+                {% set services = load_data(path="data/services.toml") %}
+                {% for s in services.service %}
+                <a class="cart" href="{{ s.url }}" aria-label="{{ s.name }}">
+                  <span class="cart-art" style="--img: url('{{ s.image | default(value='') }}')"></span>
+                </a>
+                {% endfor %}
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -93,23 +113,37 @@
   <script>
     (function () {
       const bar = document.getElementById("status-bar");
-      const toggle = document.getElementById("conn-toggle");
-      if (!bar || !toggle) return;
+      const connToggle = document.getElementById("conn-toggle");
+      const cartToggle = document.getElementById("cart-toggle");
+      if (!bar) return;
 
-      function setOpen(open) {
-        bar.classList.toggle("is-open", open);
-        toggle.setAttribute("aria-expanded", open ? "true" : "false");
+      // the two panels are mutually exclusive
+      function setMode(mode) {
+        bar.classList.toggle("is-open", mode === "info");
+        bar.classList.toggle("is-tray", mode === "tray");
+        if (connToggle)
+          connToggle.setAttribute("aria-expanded", mode === "info" ? "true" : "false");
+        if (cartToggle)
+          cartToggle.setAttribute("aria-expanded", mode === "tray" ? "true" : "false");
       }
 
-      toggle.addEventListener("click", function (e) {
-        e.stopPropagation();
-        setOpen(!bar.classList.contains("is-open"));
-      });
+      if (connToggle)
+        connToggle.addEventListener("click", function (e) {
+          e.stopPropagation();
+          setMode(bar.classList.contains("is-open") ? null : "info");
+        });
+      if (cartToggle)
+        cartToggle.addEventListener("click", function (e) {
+          e.stopPropagation();
+          setMode(bar.classList.contains("is-tray") ? null : "tray");
+        });
+
       document.addEventListener("click", function (e) {
-        if (!bar.contains(e.target)) setOpen(false);
+        const onTab = cartToggle && cartToggle.contains(e.target);
+        if (!bar.contains(e.target) && !onTab) setMode(null);
       });
       document.addEventListener("keydown", function (e) {
-        if (e.key === "Escape") setOpen(false);
+        if (e.key === "Escape") setMode(null);
       });
     })();
   </script>
