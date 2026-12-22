@@ -95,6 +95,8 @@ body {
 
 // Status bar ---------------------------------------------------
 .status-bar {
+  position: relative;
+  z-index: 1; // paints over the cartridge handle tucked behind it
   display: flex;
   flex-direction: column;
 
@@ -166,8 +168,8 @@ body {
   }
 }
 
-// grid 0fr to 1fr trick
-.status-info {
+// Expandable panels (grid 0fr→1fr height trick) --------------
+%reveal {
   display: grid;
   grid-template-rows: 0fr;
   transition: grid-template-rows 0.42s cubic-bezier(0.22, 1.15, 0.36, 1);
@@ -175,17 +177,28 @@ body {
   // done here (not on the clipped inner) so it isn't cut on the X axis
   margin: 0 -0.5rem;
 }
-
-.status-info-inner {
+%reveal-inner {
   overflow: hidden;
   min-height: 0;
+}
+
+// shared recessed "well" look
+%inset-well {
+  margin: 0.55rem 0 0;
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.025);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.13);
+}
+
+.status-info {
+  @extend %reveal;
+}
+.status-info-inner {
+  @extend %reveal-inner;
 
   p {
-    margin: 0.55rem 0 0;
+    @extend %inset-well;
     padding: 0.6rem 0.75rem;
-    border-radius: 12px;
-    background: rgba(0, 0, 0, 0.025);
-    box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.13); // recessed well
 
     font-size: 0.85rem;
     font-weight: 600;
@@ -203,6 +216,13 @@ body {
   }
 }
 
+.status-tray {
+  @extend %reveal;
+}
+.status-tray-inner {
+  @extend %reveal-inner;
+}
+
 .status-bar.is-open {
   .status-info {
     grid-template-rows: 1fr;
@@ -213,11 +233,163 @@ body {
   }
 }
 
+.status-bar.is-tray .status-tray {
+  grid-template-rows: 1fr;
+}
+
+// Cartridge handle + tray -------------------------------------
+.status-dock {
+  position: relative;
+  margin-bottom: 0.4rem; // room for the handle poking out below
+}
+
+// the cartridge edge poking out from behind the bar's bottom
+.cart-tab {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  z-index: 0;
+  transform: translate(-50%, 55%);
+
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  width: 3.4rem;
+  height: 1.35rem;
+  margin: 0;
+  padding: 0 0 0.22rem;
+  border: 1px solid $card-edge;
+  border-top-color: transparent;
+  border-radius: 4px 4px 9px 9px;
+  background: linear-gradient(180deg, #eef3f8, #d9e3ed);
+  box-shadow: 0 3px 6px rgba(42, 82, 120, 0.18);
+  cursor: pointer;
+  transition:
+    transform 0.22s cubic-bezier(0.34, 1.5, 0.6, 1),
+    box-shadow 0.2s ease;
+
+  &:hover {
+    transform: translate(-50%, 90%); // pulls down a little on hover
+    box-shadow: 0 7px 13px rgba(42, 82, 120, 0.24);
+  }
+  &:active {
+    transform: translate(-50%, 78%);
+  }
+
+  // textured grip ridges
+  .cart-tab-grip {
+    display: flex;
+    gap: 3px;
+
+    span {
+      width: 2px;
+      height: 0.5rem;
+      border-radius: 2px;
+      background: rgba($ink, 0.28);
+    }
+  }
+}
+
+.cart-grid {
+  @extend %inset-well;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.7rem;
+  // generous bottom room so the hover shadow isn't clipped by the tray
+  padding: 0.9rem 0.6rem 1.05rem;
+}
+
+// NDS-style cartridge
+.cart {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  width: 3.6rem;
+  height: 4.05rem;
+  // the taller bottom strip is bare plastic
+  padding: 0.5rem 0.42rem 0;
+  border: none;
+  border-radius: 2px 2px 2px 8px;
+
+  // dark gray plastic shell
+  background: linear-gradient(180deg, #474c54, #2b2f35);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.12),
+    inset 0 0 0 1px rgba(0, 0, 0, 0.35),
+    0 2px 5px rgba(42, 82, 120, 0.25);
+  cursor: pointer;
+
+  transition:
+    transform 0.14s ease,
+    box-shadow 0.15s ease;
+
+  // small plastic nub protruding from the top of the right-hand side
+  &::after {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 100%;
+    margin-left: -2px; // overlap the body to hide the seam
+    width: 0.34rem;
+    height: 0.8rem;
+    background: linear-gradient(180deg, #474c54, #3a3f46);
+    border-radius: 0 3px 3px 0;
+    box-shadow: 0 1px 2px rgba(42, 82, 120, 0.18);
+  }
+
+  &:hover {
+    transform: translateY(-3px);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.12),
+      inset 0 0 0 1px rgba(0, 0, 0, 0.35),
+      0 8px 14px rgba(42, 82, 120, 0.3);
+  }
+}
+
+// the square label/artwork, recessed into the plastic shell
+.cart-art {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  border-radius: 3px;
+
+  background-color: #20242a;
+  background-image: var(--img, none);
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  image-rendering: pixelated;
+
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.3);
+}
+
+.status-bar.is-tray .cart {
+  animation: cart-in 0.45s cubic-bezier(0.34, 1.56, 0.64, 1) backwards;
+}
+@for $i from 1 through 10 {
+  .status-bar.is-tray .cart:nth-child(#{$i}) {
+    animation-delay: #{($i - 1) * 0.05}s;
+  }
+}
+@keyframes cart-in {
+  from {
+    opacity: 0;
+    transform: translateY(-12px);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .status-info,
+  .status-tray,
   .status-info-inner,
-  .status-info-inner p {
+  .status-info-inner p,
+  .cart-tab,
+  .cart {
     transition: none;
+  }
+  .status-bar.is-tray .cart {
+    animation: none;
   }
 }
 
