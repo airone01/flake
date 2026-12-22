@@ -95,6 +95,63 @@ body {
   }
 }
 
+// Frosted fade at the top of the viewport ---------------------
+.topfade {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 7rem;
+  z-index: 50;
+  pointer-events: none;
+
+  background: linear-gradient(
+    to bottom,
+    rgba($sky-2, 0.92) 0%,
+    rgba($sky-2, 0.92) 3.9rem,
+    rgba($sky-2, 0) 7rem
+  );
+
+  &::before,
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
+  &::before {
+    -webkit-backdrop-filter: blur(5px);
+    backdrop-filter: blur(5px);
+    -webkit-mask-image: linear-gradient(
+      to bottom,
+      #000 0%,
+      #000 3.9rem,
+      transparent 6.8rem
+    );
+    mask-image: linear-gradient(
+      to bottom,
+      #000 0%,
+      #000 3.9rem,
+      transparent 6.8rem
+    );
+  }
+  &::after {
+    -webkit-backdrop-filter: blur(13px);
+    backdrop-filter: blur(13px);
+    -webkit-mask-image: linear-gradient(
+      to bottom,
+      #000 0%,
+      #000 2.8rem,
+      transparent 5rem
+    );
+    mask-image: linear-gradient(
+      to bottom,
+      #000 0%,
+      #000 2.8rem,
+      transparent 5rem
+    );
+  }
+}
+
 // Status bar ---------------------------------------------------
 .status-bar {
   position: relative;
@@ -241,7 +298,11 @@ body {
 
 // Cartridge handle + tray -------------------------------------
 .status-dock {
-  position: relative;
+  position: sticky;
+  // match the container's top padding so it's already pinned at the top
+  // of the page (a smaller value makes it drift up a few px before sticking)
+  top: 1.25rem;
+  z-index: 60; // floats above the frosted top overlay and the page content
   margin-bottom: 0.4rem; // room for the handle poking out below
 }
 
