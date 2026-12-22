@@ -64,12 +64,35 @@
       publicKey = "FvZCxX5J+LZEteHE3s9HMyxt39yProL5X/2Rsv9z128=";
       privateKeyFile = "/var/lib/wireguard/mesh.key";
     };
+    # DN42 entry points, VPS behind a provider NAT: their public address is
+    # not ours to choose, and each listening port is mapped to a random one.
+    # TODO: publicKey once installed.
+    caelum = {
+      id = 5;
+      router = true;
+      ipv4 = "172.22.93.37";
+      ipv6 = "fd32:6588:2f58::5";
+      endpoint = "57.129.106.133";
+      publicKey = "z17BqiHY3UPWNF1ktKimTXkwyzI0/vXnnYjdIu/RmTY=";
+      privateKeyFile = "/var/lib/wireguard/mesh.key";
+    };
+    crux = {
+      id = 6;
+      router = true;
+      ipv4 = "172.22.93.38";
+      ipv6 = "fd32:6588:2f58::6";
+      endpoint = "51.210.214.70";
+      publicKey = "r6MOZFRhVoI68RMqVU2z5qk3Hzs3m5INXDV0AOjkXFg=";
+      privateKeyFile = "/var/lib/wireguard/mesh.key";
+    };
   };
 
   # Point-to-point links, one WireGuard interface each (named wg-<peer> on
   # both sides). `from` dials `to` at `to`'s endpoint:port; `to` listens on
   # port. Keep ports stable: they are opened on `to`'s public firewall.
-  # Optional: cost (Babel rxcost, default 96, lower is preferred), mtu.
+  # Optional: cost (Babel rxcost, default 96, lower is preferred), mtu,
+  # publicPort: the port `from` dials when `to` sits behind a NAT that maps
+  #   `port` to another one on its public address (Crux, Caelum).
   links = [
     {
       from = "cetus";
@@ -88,5 +111,24 @@
       port = 13233;
       mtu = 1280; # needed for Mullvad
     }
+    # Both dial Hercules, which has a fixed address and no NAT.
+    {
+      from = "caelum";
+      to = "hercules";
+      port = 13234;
+    }
+    {
+      from = "crux";
+      to = "hercules";
+      port = 13235;
+    }
+    # A direct path between the two, once the provider has mapped Caelum's
+    # port 13236:
+    # {
+    #   from = "crux";
+    #   to = "caelum";
+    #   port = 13236;
+    #   publicPort = <port the provider gave for 13236>;
+    # }
   ];
 }
