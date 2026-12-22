@@ -78,7 +78,7 @@ in {
         tls.certResolver = "le";
       };
       status = {
-        rule = "Host(`status.air1.one`) && Method(`GET`) && (${statusPath "main"})";
+        rule = "Host(`status.air1.one`)";
         service = "uppies";
         entryPoints = ["websecure"];
         tls.certResolver = "le";
