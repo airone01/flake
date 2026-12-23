@@ -26,7 +26,7 @@
       else l.port;
     endpoint =
       if dialer
-      then "${nodes.${l.to}.endpoint}:${toString (l.publicPort or l.port)}"
+      then "${l.endpoint or nodes.${l.to}.endpoint}:${toString (l.publicPort or l.port)}"
       else null;
     cost = l.cost or 96;
     mtu = l.mtu or null;
