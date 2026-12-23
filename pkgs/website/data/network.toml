@@ -1,0 +1,136 @@
+# Map on /network
+# For hosts sharing a city, use `nudge = [x, y]`, in screen pixels, so both markers stay apart at any zoom.
+
+# kind should be router | host | dn42
+[[node]]
+id = "hercules"
+name = "Hercules"
+kind = "router"
+place = "Marseille, France"
+lat = 43.2965
+lng = 5.3698
+ipv4 = "172.22.93.33"
+ipv6 = "fd32:6588:2f58::1"
+about = "OCI free VPS, historical main hub. It has fixed public address and no NAT, so everyone can dial it. Also this is where this website is served from."
+
+[[node]]
+id = "cetus"
+label = "left"
+name = "Cetus"
+kind = "host"
+place = "Lyon, France"
+lat = 45.7640
+lng = 4.8357
+nudge = [-10, 0]
+ipv4 = "172.22.93.34"
+ipv6 = "fd32:6588:2f58::2"
+about = "Homelab box in my garage. Has direct tunnels to every router."
+
+[[node]]
+id = "lyra"
+name = "Lyra"
+kind = "host"
+place = "Lyon, France"
+lat = 45.7640
+lng = 4.8357
+nudge = [16, 0]
+ipv4 = "172.22.93.36"
+ipv6 = "fd32:6588:2f58::4"
+about = "Sits next to Cetus on the same home network."
+
+[[node]]
+id = "crux"
+label = "left"
+name = "Crux"
+kind = "router"
+place = "Gravelines, France"
+lat = 50.9865
+lng = 2.1283
+ipv4 = "172.22.93.38"
+ipv6 = "fd32:6588:2f58::6"
+about = "VPS, DN42 entry point. Behind the provider's NAT."
+
+[[node]]
+id = "caelum"
+name = "Caelum"
+kind = "router"
+place = "Frankfurt, Germany"
+lat = 50.1109
+lng = 8.6821
+ipv4 = "172.22.93.37"
+ipv6 = "fd32:6588:2f58::5"
+about = "VPS, DN42 entry point. Shares a private network with Crux."
+
+[[node]]
+id = "dn42"
+name = "DN42"
+kind = "dn42"
+place = "Everywhere else"
+lat = 52.9
+lng = 5.6
+about = "This is a temporary node before I actually get my first peer."
+
+# kind: wireguard | internal | dn42
+# over: for a tunnel riding on an internal network rather than the internet.
+# planned: drawn dashed.
+[[link]]
+from = "cetus"
+to = "hercules"
+kind = "wireguard"
+
+[[link]]
+from = "lyra"
+to = "hercules"
+kind = "wireguard"
+
+[[link]]
+from = "caelum"
+to = "hercules"
+kind = "wireguard"
+
+[[link]]
+from = "crux"
+to = "hercules"
+kind = "wireguard"
+
+[[link]]
+from = "cetus"
+to = "caelum"
+kind = "wireguard"
+
+[[link]]
+from = "cetus"
+to = "crux"
+kind = "wireguard"
+
+[[link]]
+from = "crux"
+to = "caelum"
+kind = "wireguard"
+over = "the provider's private network"
+
+[[link]]
+from = "cetus"
+to = "lyra"
+kind = "internal"
+about = "My home network."
+
+[[link]]
+from = "crux"
+to = "caelum"
+kind = "internal"
+about = "The provider gave me my own private range across both VPS, so the tunnel between them never touches the internet."
+
+[[link]]
+from = "crux"
+to = "dn42"
+kind = "dn42"
+planned = true
+about = "eBGP peerings with other DN42 networks, each over its own WireGuard tunnel."
+
+[[link]]
+from = "caelum"
+to = "dn42"
+kind = "dn42"
+planned = true
+about = "eBGP peerings with other DN42 networks, each over its own WireGuard tunnel."

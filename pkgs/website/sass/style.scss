@@ -889,3 +889,237 @@ footer {
     }
   }
 }
+
+// Network map (/network) -----------------------------------------
+$nm-wg: $accent;
+$nm-internal: $green;
+$nm-dn42: $orange;
+
+.netmap {
+  margin: 1.25rem 0 1.5rem;
+
+  #netmap {
+    height: 440px;
+    border-radius: 16px;
+    border: 1px solid $card-edge;
+    box-shadow: 0 4px 14px $shadow-soft;
+    background: $sky-3;
+    font-family: $font-body;
+    z-index: 0; // keep Leaflet's panes under the status bar
+
+    @media (max-width: 640px) {
+      height: 360px;
+    }
+  }
+
+  a {
+    border-bottom: none;
+  }
+}
+
+.netmap-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 0.5rem;
+  margin: 0.7rem 0 0;
+  font-size: 0.88rem;
+
+  button {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.25rem 0.7rem;
+    border: 1px solid $card-edge;
+    border-radius: 999px;
+    font: inherit;
+    font-weight: 700;
+    color: $ink;
+    cursor: pointer;
+    @include glossy($card-hi, $sky-2);
+
+    &[aria-pressed="false"] {
+      color: $ink-faint;
+      background: $sky-3;
+      .nm-swatch {
+        opacity: 0.3;
+      }
+    }
+  }
+
+  .nm-key {
+    margin-left: auto;
+    color: $ink-soft;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35rem;
+  }
+}
+
+.nm-swatch {
+  display: inline-block;
+  width: 1.3rem;
+  height: 0.3rem;
+  border-radius: 2px;
+  background: var(--c, $nm-wg);
+  vertical-align: middle;
+}
+.nm-sw-wireguard {
+  background: $nm-wg;
+}
+.nm-sw-internal {
+  height: 0.6rem;
+  background: rgba($nm-internal, 0.55);
+}
+.nm-sw-dn42 {
+  background: repeating-linear-gradient(
+    90deg,
+    $nm-dn42 0 5px,
+    transparent 5px 9px
+  );
+}
+
+.nm-dot-key {
+  display: inline-block;
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 50%;
+  &.nm-router {
+    background: $accent-dp;
+  }
+  &.nm-host {
+    background: #fff;
+    border: 2px solid $accent;
+    box-sizing: border-box;
+  }
+}
+
+.netmap-info {
+  margin-top: 0.7rem;
+  padding: 0.75rem 1rem;
+  border-radius: 14px;
+  border: 1px solid $card-edge;
+  background: $card;
+  min-height: 3rem;
+
+  h3 {
+    font-family: $font-disp;
+    font-size: 1.15rem;
+    margin: 0 0 0.3rem;
+  }
+  p {
+    margin: 0 0 0.4rem;
+  }
+  p:last-child {
+    margin-bottom: 0;
+  }
+  .nm-kind {
+    display: block;
+    font-size: 0.78rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--c, $ink-soft);
+  }
+  .nm-addr code {
+    font-size: 0.85rem;
+  }
+  ul.nm-peers {
+    margin: 0.3rem 0 0;
+    li {
+      padding: 0.1rem 0;
+      &::before {
+        display: none;
+      }
+      &:hover {
+        background: none;
+        transform: none;
+      }
+      .nm-swatch {
+        margin-right: 0.5rem;
+      }
+    }
+  }
+}
+
+// Markers: a dot anchored on the place, its name beside it.
+.leaflet-marker-icon.nm-node {
+  background: none;
+  border: none;
+  white-space: nowrap;
+
+  .nm-dot {
+    position: absolute;
+    left: -7px;
+    top: -7px;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    box-sizing: border-box;
+    background: #fff;
+    border: 3px solid $accent;
+    box-shadow: 0 1px 4px $shadow;
+    transition: transform 0.12s;
+  }
+  .nm-label {
+    position: absolute;
+    left: 11px;
+    top: -0.75em;
+    padding: 0 0.4rem;
+    border-radius: 6px;
+    font-family: $font-disp;
+    font-weight: 700;
+    font-size: 0.95rem;
+    line-height: 1.5;
+    color: $ink;
+    background: rgba(#fff, 0.85);
+  }
+  &.nm-left .nm-label {
+    left: auto;
+    right: 11px;
+  }
+  &.nm-router .nm-dot {
+    width: 18px;
+    height: 18px;
+    left: -9px;
+    top: -9px;
+    background: $accent-dp;
+    border-color: #fff;
+  }
+  &.nm-dn42 .nm-dot {
+    width: 34px;
+    height: 34px;
+    left: -17px;
+    top: -17px;
+    background: rgba($nm-dn42, 0.2);
+    border: 2px dashed $nm-dn42;
+    box-shadow: none;
+  }
+  &.nm-dn42 .nm-label {
+    left: 21px;
+    color: #b8601f;
+  }
+  &:hover .nm-dot,
+  &:focus .nm-dot {
+    transform: scale(1.2);
+  }
+  &:focus {
+    outline: none;
+    .nm-label {
+      outline: 2px solid $accent;
+    }
+  }
+}
+
+.leaflet-tooltip.nm-tip {
+  font-family: $font-body;
+  font-weight: 700;
+  color: $ink;
+  border-radius: 8px;
+  border-color: $card-edge;
+}
+
+// OSM's tiles are loud; wash them into the page's sky palette.
+.nm-tiles {
+  filter: grayscale(0.85) sepia(0.15) hue-rotate(170deg) saturate(1.4)
+    brightness(1.06) contrast(0.85);
+}

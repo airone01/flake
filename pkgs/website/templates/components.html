@@ -9,3 +9,24 @@
   {% endfor %}
 </ul>
 {% endcomponent sites %}
+
+{# {{ <netmap /> }}, on a page using the network.html template #}
+
+{# data/network.toml #}
+{% component netmap() %}
+{% set data = load_data(path="data/network.toml") %}
+<figure class="netmap">
+  <div id="netmap" role="region" aria-label="Map of my machines and the links between them"></div>
+  <div class="netmap-legend">
+    <button type="button" data-netmap-toggle="wireguard" aria-pressed="true"><span class="nm-swatch nm-sw-wireguard"></span>WireGuard tunnels</button>
+    <button type="button" data-netmap-toggle="internal" aria-pressed="true"><span class="nm-swatch nm-sw-internal"></span>Internal networks</button>
+    <button type="button" data-netmap-toggle="dn42" aria-pressed="true"><span class="nm-swatch nm-sw-dn42"></span>DN42 peerings</button>
+    <span class="nm-key"><span class="nm-dot-key nm-router"></span>router <span class="nm-dot-key nm-host"></span>host</span>
+  </div>
+  <div class="netmap-info" id="netmap-info" aria-live="polite">
+    <p><small>Hover a machine to see its links, click anything for details. Click the legend to hide a kind of link.</small></p>
+  </div>
+  <noscript><p>The map needs JavaScript, but the text below tells the same story.</p></noscript>
+</figure>
+<script id="netmap-data" type="application/json">{{ data | json_encode | safe }}</script>
+{% endcomponent netmap %}
