@@ -24,3 +24,13 @@ image = "/images/carts/anubis.png"
 name = "cub3d"
 url = "https://air1.one/cub3d"
 image = "/images/carts/cub3d.jpg"
+
+[[service]]
+name = "network"
+url = "https://air1.one/network"
+image = "/images/carts/net.webp"
+
+[[service]]
+name = "dn42"
+url = "https://air1.one/network#dn42"
+image = "/images/carts/dn42.webp"

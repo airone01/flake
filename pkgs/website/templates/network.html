@@ -1,0 +1,10 @@
+{% extends "blog-page.html" %}
+
+{% block head %}
+<link rel="stylesheet" href="{{ get_url(path='vendor/leaflet/leaflet.css', trailing_slash=false) | safe }}">
+{% endblock head %}
+
+{% block scripts %}
+<script src="{{ get_url(path='vendor/leaflet/leaflet.js', trailing_slash=false) | safe }}"></script>
+<script src="{{ get_url(path='netmap.js', trailing_slash=false) | safe }}"></script>
+{% endblock scripts %}

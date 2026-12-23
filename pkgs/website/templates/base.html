@@ -20,6 +20,7 @@
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <meta name="apple-mobile-web-app-title" content="MyWebSite" />
     <link rel="manifest" href="/site.webmanifest" />
+    {% block head %}{% endblock head %}
 	</head>
 
 	<body>
@@ -237,4 +238,5 @@
   {% set sites = load_data(path="data/sites.toml") %}
   <script id="sites" type="application/json">{{ sites.site | json_encode | safe }}</script>
   <script src="{{ get_url(path="konami.js", trailing_slash=false) }}"></script>
+  {% block scripts %}{% endblock scripts %}
 </html>

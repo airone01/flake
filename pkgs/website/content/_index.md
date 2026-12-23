@@ -27,6 +27,8 @@ bored. I'm also a <em>nixpkgs</em> contributor on my free time.
 - An [Anubis](https://anubis.techaro.lol/) instance.
 - A Wireguard site-to-site configuration, with NGINX and Traefik instances to
   serve everything I host. It all goes through Anubis.
+  - It's also my corner of DN42. [Here's how it all fits together](@/network.md),
+    with a map.
 
 ## Other projects I made for fun
 

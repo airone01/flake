@@ -177,13 +177,11 @@
         hercules.hostname = "air1.one";
         # The VPS are too small to build their own systems.
         caelum = {
-          hostname = "57.129.106.133";
-          sshPort = 8261;
+          hostname = "caelum";
           remoteBuild = false;
         };
         crux = {
-          hostname = "51.210.214.70";
-          sshPort = 8260;
+          hostname = "crux";
           remoteBuild = false;
         };
       };
