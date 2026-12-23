@@ -1,8 +1,10 @@
 # VM test of the mesh module: a hub and two leaves that also have a direct
-# link. Checks routing over the stable addresses, the hub forwarding, the
-# direct path being preferred, the fallback through the hub when it dies, and
-# renumbering (secondary addresses come and go without a restart), and the
-# hub's forward filter, against a fake DN42 peer attached to it.
+# link, and a second router (edge) with a fake DN42 peer, talking real eBGP.
+# Checks routing over the stable addresses, the hub forwarding, the direct
+# path being preferred, the fallback through the hub when it dies,
+# renumbering (secondary addresses come and go without a restart), iBGP
+# between the routers, the leaves reaching DN42 through them, and the
+# firewalls: the routers' forward filter and the leaves' mesh services.
 #   nix build .#checks.x86_64-linux.mesh
 #   nix run .#checks.x86_64-linux.mesh.driverInteractive   # to debug
 {
@@ -23,6 +25,10 @@
     leafb = {
       private = "IBcq0mDTifk0zxntARAa7SEesZZEsgmh+6tgJMIRb00=";
       public = "glsLH6sXxmmEBrRoR40kDaiZbLZMd6pVquY4PltYVHE=";
+    };
+    edge = {
+      private = "4Pd/Pyu+yy+zDwUj4Y8IfEgSAdxfkpCioqz7cAPteEI=";
+      public = "wYW9Agiwf7VP480el/jRrSUGK0ms11Bfdi+OaJhJ7jA=";
     };
     dn42 = {
       private = "cLpBO9Q+QsZPfTgJUJpQ1XtfsQUD1PEmRBQWUH1wdHw=";
@@ -56,6 +62,14 @@
 
   registry = {
     domain = "mesh.test";
+    dn42 = {
+      asn = 4242421134;
+      # 172.23.0.1 and fd99::1, the fake peer, are in there
+      ranges = {
+        ipv4 = ["172.20.0.0/14"];
+        ipv6 = ["fd00::/8"];
+      };
+    };
     prefixes = {
       ipv4 = ["10.42.0.0/24" "10.43.0.0/24"];
       ipv6 = ["fd42::/48" "fd43::/48"];
@@ -67,6 +81,7 @@
       };
       leafa = mkNode "leafa" 2 {endpoint = "leafa";};
       leafb = mkNode "leafb" 3 {};
+      edge = mkNode "edge" 4 {router = true;};
     };
     links = [
       {
@@ -83,6 +98,11 @@
         from = "leafb";
         to = "leafa";
         port = 51003;
+      }
+      {
+        from = "edge";
+        to = "hub";
+        port = 51004;
       }
     ];
   };
@@ -111,52 +131,82 @@
 
   machine = name: {
     imports = [sopsModule (meshWith registry name)];
-    environment.systemPackages = [pkgs.wireguard-tools pkgs.curl];
+    environment.systemPackages = [pkgs.wireguard-tools pkgs.curl pkgs.tcpdump];
   };
 in
   pkgs.testers.runNixOSTest {
     name = "mesh";
     nodes = {
-      hub = {
-        imports = [(machine "hub")];
-        # the DN42 side, by hand: a link to the fake peer, routed statically
+      hub.imports = [(machine "hub")];
+      # The other router, and the only one with a DN42 peer: by hand, as
+      # the next step will generate it (wg-dn42-<name>, one eBGP session).
+      edge = {
+        imports = [(machine "edge")];
         networking.wireguard.interfaces.wg-dn42-test = {
-          ips = ["fe80::1/64"];
+          ips = ["fe80::4/64"];
           privateKeyFile = "/etc/wg-mesh.key";
           listenPort = 51010;
+          # routes come from BGP
+          allowedIPsAsRoutes = false;
           peers = [
             {
               publicKey = keys.dn42.public;
-              allowedIPs = ["172.23.0.1/32" "fd99::1/128"];
+              allowedIPs = ["0.0.0.0/0" "::/0"];
             }
           ];
         };
         networking.firewall.allowedUDPPorts = [51010];
+        services.bird.config = pkgs.lib.mkAfter ''
+          protocol bgp dn42_test {
+            local fe80::4 as 4242421134;
+            neighbor fe80::99 as 4242420099;
+            interface "wg-dn42-test";
+            ipv4 { import all; export where proto = "own4"; extended next hop on; };
+            ipv6 { import all; export where proto = "own6"; };
+          }
+        '';
       };
       leafa = {
         imports = [(machine "leafa") web];
         mesh.allowedTCPPorts = [webPort];
       };
-      # Someone on DN42, with an address outside the mesh
+      # Someone on DN42, with addresses outside the mesh, peering with edge
       dn42 = {
         imports = [web];
-        environment.systemPackages = [pkgs.curl pkgs.tcpdump];
-        networking.firewall.allowedTCPPorts = [webPort];
+        environment.systemPackages = [pkgs.curl];
+        networking.firewall.allowedTCPPorts = [webPort 179];
         environment.etc."wg-dn42.key" = {
           text = keys.dn42.private;
           mode = "0400";
         };
-        networking.wireguard.interfaces.wg-hub = {
-          ips = ["172.23.0.1/32" "fd99::1/128"];
+        networking.wireguard.interfaces.wg-edge = {
+          ips = ["172.23.0.1/32" "fd99::1/128" "fe80::99/64"];
           privateKeyFile = "/etc/wg-dn42.key";
           peers = [
             {
-              publicKey = keys.hub.public;
-              endpoint = "hub:51010";
+              publicKey = keys.edge.public;
+              endpoint = "edge:51010";
               persistentKeepalive = 5;
-              allowedIPs = ["10.42.0.0/24" "10.43.0.0/24" "fd42::/48" "fd43::/48"];
+              allowedIPs = ["10.42.0.0/24" "10.43.0.0/24" "fd42::/48" "fd43::/48" "fe80::/64"];
             }
           ];
+        };
+        services.bird = {
+          enable = true;
+          config = ''
+            router id 172.23.0.1;
+            protocol device {}
+            protocol static { ipv4; route 172.23.0.1/32 unreachable; }
+            protocol static { ipv6; route fd99::1/128 unreachable; }
+            protocol bgp edge {
+              local fe80::99 as 4242420099;
+              neighbor fe80::4 as 4242421134;
+              interface "wg-edge";
+              # imported to be looked at: no kernel protocol, never installed
+              ipv4 { import all; export all; extended next hop on; };
+              ipv6 { import all; export all; };
+            }
+          '';
         };
       };
       # Boots without the mesh and switches to it, like a real deploy does:
@@ -178,13 +228,13 @@ in
       start_all()
       leafb.wait_for_unit("multi-user.target")
       switch("mesh")
-      for m in (hub, leafa, leafb):
+      for m in (hub, leafa, leafb, edge):
           m.wait_for_unit("bird.service")
           m.wait_for_unit("network-online.target")
 
       with subtest("every host reaches every other one, over IPv4 and IPv6"):
-          for m in (hub, leafa, leafb):
-              for addr in ("10.42.0.1", "10.42.0.2", "10.42.0.3", "fd42::1", "fd42::2", "fd42::3"):
+          for m in (hub, leafa, leafb, edge):
+              for addr in ("10.42.0.1", "10.42.0.2", "10.42.0.3", "10.42.0.4", "fd42::1", "fd42::2", "fd42::3", "fd42::4"):
                   m.wait_until_succeeds(f"ping -c1 -W1 {addr}", timeout=60)
 
       with subtest("hosts are reachable by name"):
@@ -252,38 +302,73 @@ in
               hub.wait_until_succeeds("ping -c1 -W1 10.42.0.2", timeout=25)
               leafb.wait_until_succeeds("ping -c1 -W1 10.42.0.2", timeout=25)
 
-      # The leaves learn no DN42 routes yet (no BGP), so point them at the hub.
-      for m, src4, src6 in ((leafa, "10.42.0.2", "fd42::2"), (leafb, "10.42.0.3", "fd42::3")):
-          m.succeed(f"ip route replace 172.23.0.1/32 via inet6 fe80::1 dev wg-hub src {src4}")
-          m.succeed(f"ip -6 route replace fd99::1/128 via fe80::1 dev wg-hub src {src6}")
       dn42.wait_for_unit("web.service")
       get = "curl -sf --max-time 5 -o /dev/null"
 
+      with subtest("the routers learn DN42's routes from each other"):
+          edge.wait_until_succeeds("birdc show protocols dn42_test | grep -q Established", timeout=60)
+          for proto in ("ibgp4_edge", "ibgp6_edge"):
+              hub.wait_until_succeeds(f"birdc show protocols {proto} | grep -q Established", timeout=60)
+          # from edge, through iBGP, to edge's stable address resolved by Babel
+          hub.wait_until_succeeds("ip route get 172.23.0.1 | grep -q 'dev wg-edge'", timeout=30)
+          hub.wait_until_succeeds("ip -6 route get fd99::1 | grep -q 'dev wg-edge'", timeout=30)
+          # and the peer only gets our ranges, nothing of DN42's
+          dn42.wait_until_succeeds("birdc show route protocol edge | grep -q 10.42.0.0/24", timeout=30)
+          dn42.fail("birdc show route protocol edge | grep -q 172.20.0.0/14")
+
+      with subtest("the leaves send DN42 traffic to the nearest router"):
+          for m in (leafa, leafb):
+              m.wait_until_succeeds("ip route show 172.20.0.0/14 | grep -q 'dev wg-hub'", timeout=30)
+              m.wait_until_succeeds("ip -6 route show fd00::/8 | grep -q 'dev wg-hub'", timeout=30)
+          # and the routers drop what nobody has, rather than send it out
+          hub.succeed("ip route show 172.20.0.0/14 | grep -q unreachable")
+          hub.succeed("ip route show 10.42.0.0/24 | grep -q unreachable")
+          hub.succeed("ip -6 route show fd42::/48 | grep -q unreachable")
+          hub.fail("ping -c1 -W1 10.42.0.200")
+
       with subtest("the mesh can reach DN42, and the replies come back"):
+          # leafa, hub, edge, the peer: DN42 between routers over the mesh
           leafa.wait_until_succeeds(f"{get} http://172.23.0.1:${toString webPort}/", timeout=60)
           leafa.succeed(f"{get} 'http://[fd99::1]:${toString webPort}/'")
 
-      with subtest("DN42 cannot reach into the mesh"):
-          dn42.succeed("ping -c1 -W2 hub")  # the peer itself works
+      with subtest("DN42 reaches the mesh's hosts, not their mesh services"):
+          dn42.succeed("ping -c1 -W2 10.42.0.2")
+          dn42.succeed("ping -c1 -W2 fd42::2")
           dn42.fail(f"{get} http://10.42.0.2:${toString webPort}/")
           dn42.fail(f"{get} 'http://[fd42::2]:${toString webPort}/'")
-          hub.wait_until_succeeds("journalctl -k | grep -q 'mesh: refused forward: .*SRC=172.23.0.1'", timeout=10)
+
+      with subtest("DN42 cannot use the mesh's addresses"):
+          # What makes the line above hold: as leafb, it would be let in.
+          # TCP, as NixOS lets all ICMPv6 through before any forward rule.
+          hub.succeed("(timeout 25 tcpdump -nli wg-edge -w /tmp/in.pcap 'tcp port ${toString webPort}' >/dev/null 2>&1 &)")
+          hub.wait_until_succeeds("pgrep -x tcpdump")
+          dn42.succeed("ip address add 10.42.0.3/32 dev lo; ip address add fd42::3/128 dev lo")
+          dn42.fail(f"{get} --interface 10.42.0.3 http://10.42.0.2:${toString webPort}/")
+          dn42.fail(f"{get} --interface fd42::3 'http://[fd42::2]:${toString webPort}/'")
+          dn42.succeed("ip address del 10.42.0.3/32 dev lo; ip address del fd42::3/128 dev lo")
+          # its own addresses do cross, to be refused by leafa
+          dn42.fail(f"{get} http://10.42.0.2:${toString webPort}/")
+          dn42.fail(f"{get} 'http://[fd42::2]:${toString webPort}/'")
+          hub.wait_until_fails("pgrep -x tcpdump", timeout=30)
+          count = lambda f: int(hub.succeed(f"tcpdump -nr /tmp/in.pcap '{f}' 2>/dev/null | wc -l").strip())
+          assert count("src 172.23.0.1") > 0 and count("src fd99::1") > 0, "the capture saw nothing"
+          assert count("src 10.42.0.3 or src fd42::3") == 0, "DN42 got in with a mesh address"
 
       with subtest("a mesh host cannot pass for another one"):
-          # leafb sends as leafa, then as itself, while the DN42 peer listens:
-          # nothing may arrive from leafa's addresses. (The hub's kernel
-          # already drops the IPv4 one, by reverse path; the forward filter
-          # drops and logs the IPv6 one.)
-          dn42.succeed("(timeout 25 tcpdump -nli wg-hub -w /tmp/web.pcap 'tcp port ${toString webPort}' >/dev/null 2>&1 &)")
-          dn42.wait_until_succeeds("pgrep -x tcpdump")
+          # leafb sends as leafa, then as itself, while edge listens on its
+          # link to the hub: nothing may arrive from leafa's addresses. (The
+          # hub's kernel already drops the IPv4 one, by reverse path; the
+          # forward filter drops and logs the IPv6 one.)
+          edge.succeed("(timeout 25 tcpdump -nli wg-hub -w /tmp/web.pcap 'tcp port ${toString webPort}' >/dev/null 2>&1 &)")
+          edge.wait_until_succeeds("pgrep -x tcpdump")
           leafb.succeed("ip address add 10.42.0.2/32 dev lo; ip address add fd42::2/128 dev lo")
           leafb.fail(f"{get} --interface 10.42.0.2 http://172.23.0.1:${toString webPort}/")
           leafb.fail(f"{get} --interface fd42::2 'http://[fd99::1]:${toString webPort}/'")
           leafb.succeed("ip address del 10.42.0.2/32 dev lo; ip address del fd42::2/128 dev lo")
           leafb.succeed(f"{get} --interface 10.42.0.3 http://172.23.0.1:${toString webPort}/")
           leafb.succeed(f"{get} --interface fd42::3 'http://[fd99::1]:${toString webPort}/'")
-          dn42.wait_until_fails("pgrep -x tcpdump", timeout=30)
-          count = lambda f: int(dn42.succeed(f"tcpdump -nr /tmp/web.pcap '{f}' 2>/dev/null | wc -l").strip())
+          edge.wait_until_fails("pgrep -x tcpdump", timeout=30)
+          count = lambda f: int(edge.succeed(f"tcpdump -nr /tmp/web.pcap '{f}' 2>/dev/null | wc -l").strip())
           assert count("src 10.42.0.3") > 0 and count("src fd42::3") > 0, "the capture saw nothing"
           assert count("src 10.42.0.2 or src fd42::2") == 0, "a spoofed packet got through"
           hub.succeed("journalctl -k | grep 'mesh: spoofed source: ' | grep 'IN=wg-leafb' | grep -q 'SRC=fd42:0000:0000:0000:0000:0000:0000:0002 '")

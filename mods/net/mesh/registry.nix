@@ -22,6 +22,20 @@
     ipv6 = "fd32:6588:2f58::/48";
   };
 
+  # DN42, on the routers. They talk BGP to each other over the mesh (iBGP,
+  # between their stable addresses) and announce `prefixes` to DN42.
+  # ranges: DN42's address space. Routers announce exactly these into Babel,
+  #   so the other hosts send DN42 traffic to the nearest router and BGP
+  #   takes it on from there; on routers they are unreachable unless BGP
+  #   knows better, so DN42 addresses never go out to the internet.
+  dn42 = {
+    asn = 4242421134;
+    ranges = {
+      ipv4 = ["172.20.0.0/14"];
+      ipv6 = ["fd00::/8"];
+    };
+  };
+
   # ipv4, ipv6: main address. Router id, source of outgoing traffic, and
   #   what other hosts' configs point at (Traefik's backends).
   # secondary: optional { ipv4, ipv6; }, announced and reachable as well,
