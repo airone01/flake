@@ -99,7 +99,9 @@
   # port. Keep ports stable: they are opened on `to`'s public firewall.
   # Optional: cost (Babel rxcost, default 96, lower is preferred), mtu,
   # publicPort: the port `from` dials when `to` sits behind a NAT that maps
-  #   `port` to another one on its public address (Crux, Caelum).
+  #   another one on its public address to `port` (Crux, Caelum).
+  # endpoint: the address `from` dials instead of `to`'s public one, for a
+  #   path that does not go through the internet.
   links = [
     {
       from = "cetus";
@@ -129,13 +131,26 @@
       to = "hercules";
       port = 13235;
     }
-    # A direct path between the two, once the provider has mapped Caelum's
-    # port 13236:
-    # {
-    #   from = "crux";
-    #   to = "caelum";
-    #   port = 13236;
-    #   publicPort = <port the provider gave for 13236>;
-    # }
+    # Direct paths so traffic between these does not go round through
+    # Hercules. Babel has fallback if one dies.
+    {
+      # TierHive's has private network between the two VPS. I'd rather use theirs.
+      from = "crux";
+      to = "caelum";
+      port = 13236;
+      endpoint = "10.21.174.69";
+    }
+    {
+      from = "cetus";
+      to = "caelum";
+      port = 13237;
+      publicPort = 5909;
+    }
+    {
+      from = "cetus";
+      to = "crux";
+      port = 13238;
+      publicPort = 5925;
+    }
   ];
 }
