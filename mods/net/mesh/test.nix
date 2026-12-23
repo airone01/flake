@@ -135,7 +135,7 @@ in
       };
       leafa = {
         imports = [(machine "leafa") web];
-        networking.firewall.interfaces.wg-hub.allowedTCPPorts = [webPort];
+        mesh.allowedTCPPorts = [webPort];
       };
       # Someone on DN42, with an address outside the mesh
       dn42 = {
@@ -212,6 +212,29 @@ in
       with subtest("the direct link is preferred over the hub"):
           leafb.wait_until_succeeds("ip route get 10.42.0.2 | grep -q 'dev wg-leafa'", timeout=60)
 
+      leafa.wait_for_unit("web.service")
+      web = "curl -sf --max-time 5 -o /dev/null"
+
+      with subtest("mesh services trust the mesh's addresses, over any link"):
+          # leafb to leafa over their direct link, not the hub
+          leafb.succeed(f"{web} http://10.42.0.2:${toString webPort}/")
+          leafb.succeed(f"{web} 'http://[fd42::2]:${toString webPort}/'")
+
+      with subtest("a mesh link does not vouch for an address outside the mesh"):
+          # What DN42 traffic crossing the mesh will look like: an address
+          # outside the mesh, that leafa routes through the hub. Trusting the
+          # link would let it in.
+          hub.succeed("ip address add 192.0.2.1/32 dev lo; ip address add 2001:db8:42::1/128 dev lo")
+          leafa.succeed("ip route add 192.0.2.1/32 via inet6 fe80::1 dev wg-hub")
+          leafa.succeed("ip -6 route add 2001:db8:42::1/128 via fe80::1 dev wg-hub")
+          hub.fail(f"{web} --interface 192.0.2.1 http://10.42.0.2:${toString webPort}/")
+          hub.fail(f"{web} --interface 2001:db8:42::1 'http://[fd42::2]:${toString webPort}/'")
+          # the same link, from the hub's mesh address
+          hub.succeed(f"{web} http://10.42.0.2:${toString webPort}/")
+          hub.succeed(f"{web} 'http://[fd42::2]:${toString webPort}/'")
+          hub.succeed("ip address del 192.0.2.1/32 dev lo; ip address del 2001:db8:42::1/128 dev lo")
+          leafa.succeed("ip route del 192.0.2.1/32; ip -6 route del 2001:db8:42::1/128")
+
       with subtest("losing the direct link falls back to the hub"):
           leafa.succeed("systemctl stop wireguard-wg-leafb.service")
           leafb.wait_until_succeeds("ip route get 10.42.0.2 | grep -q 'dev wg-hub'", timeout=90)
@@ -234,7 +257,6 @@ in
           m.succeed(f"ip route replace 172.23.0.1/32 via inet6 fe80::1 dev wg-hub src {src4}")
           m.succeed(f"ip -6 route replace fd99::1/128 via fe80::1 dev wg-hub src {src6}")
       dn42.wait_for_unit("web.service")
-      leafa.wait_for_unit("web.service")
       get = "curl -sf --max-time 5 -o /dev/null"
 
       with subtest("the mesh can reach DN42, and the replies come back"):

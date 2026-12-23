@@ -1,11 +1,4 @@
-{
-  config,
-  lib,
-  pkgs,
-  ...
-}: let
-  mesh = import ../../mods/net/mesh/lib.nix {inherit lib;};
-in {
+{pkgs, ...}: {
   imports = [
     ../../mods/user-env.nix
     ../../mods/sys/virt.nix
@@ -31,14 +24,6 @@ in {
     # interfaces.eno1.wakeOnLan.enable = true;
 
     firewall = {
-      # Behind Hercules' traefik, reachable from the mesh only
-      interfaces = mesh.allowTCP config.networking.hostName [
-        22 # SSH (also remote builds)
-        3031 # Anubis (gitea)
-        3033 # Anubis (searchix)
-        8080 # MCHeads
-      ];
-
       extraCommands = ''
         iptables -A nixos-fw -i eno1 -s 192.168.1.0/24 -p tcp --dport 22 -j nixos-fw-accept
         ip6tables -A nixos-fw -i eno1 -s fe80::/10 -p tcp --dport 22 -j nixos-fw-accept
@@ -49,6 +34,14 @@ in {
       '';
     };
   };
+  # Behind Hercules' traefik, reachable from the mesh only
+  mesh.allowedTCPPorts = [
+    22 # SSH (also remote builds)
+    3031 # Anubis (gitea)
+    3033 # Anubis (searchix)
+    8080 # MCHeads
+  ];
+
   system.stateVersion = "25.05"; # never change this
   time.timeZone = "Europe/Paris";
 

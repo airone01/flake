@@ -1,5 +1,4 @@
 {lib, ...}: let
-  mesh = import ../../mods/net/mesh/lib.nix {inherit lib;};
   registryNodes = (import ../../mods/net/mesh/registry.nix).nodes;
   cetusIPv4 = registryNodes.cetus.ipv4;
   herculesIPv4 = registryNodes.hercules.ipv4;
@@ -31,7 +30,7 @@ in {
     after = ["mesh-address.service"];
     wants = ["mesh-address.service"];
   };
-  networking.firewall.interfaces = mesh.allowTCP "hercules" [8080];
+  mesh.allowedTCPPorts = [8080];
 
   services.traefik.dynamicConfigOptions.http = let
     statusPath = slug:
