@@ -21,12 +21,7 @@
 #   6. Set `githubApp` below, then require the `LSTR` status on main.
 #
 # The service itself is pkgs/lstr/module.nix.
-{
-  config,
-  lib,
-  ...
-}: let
-  mesh = import ../net/mesh/lib.nix {inherit lib;};
+{config, ...}: let
   port = 8433;
   secret = name: config.sops.secrets."lstr/${name}".path;
 in {
@@ -52,7 +47,7 @@ in {
   };
 
   # Hercules reaches it through the tunnel only
-  networking.firewall.interfaces = mesh.allowTCP config.networking.hostName [port];
+  mesh.allowedTCPPorts = [port];
 
   sops.secrets = {
     "lstr/webhook_secret".sopsFile = ../../secrets/lstr.yaml;

@@ -56,11 +56,4 @@ in rec {
   hostEntries = lib.zipAttrsWith (_: lib.concatLists) (lib.concatMap (name:
     map (a: {${a} = ["${name}.${registry.domain}" name];})
     (addressesOf name "ipv4" ++ addressesOf name "ipv6")) (lib.attrNames nodes));
-
-  interfacesOf = host: map (l: l.ifname) (linksOf host);
-
-  # Opens TCP ports to the mesh only, never to future DN42 peers:
-  #   networking.firewall.interfaces = mesh.allowTCP config.networking.hostName [port];
-  allowTCP = host: ports:
-    lib.genAttrs (interfacesOf host) (_: {allowedTCPPorts = ports;});
 }

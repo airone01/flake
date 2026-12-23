@@ -14,15 +14,21 @@
 #   between their links (Hercules, the hub). The others announce themselves
 #   only, so traffic between two hosts never goes through a laptop.
 #
-# - Routers filter what they forward (see forwardRules): each link may only
-#   send from its host's own addresses, the mesh talks to itself freely, and
-#   nothing from outside (the internet, later DN42) gets into the mesh. Hosts
-#   behind a router trust what arrives on their link to it (`allowTCP` in
-#   ./lib.nix), so this filter is what keeps their services private.
+# - Services open to the mesh only (`mesh.allowedTCPPorts`) trust a source
+#   address, not an interface: they accept packets from the mesh's ranges,
+#   arriving on any mesh link. A link may later carry DN42 traffic between
+#   routers, and with several exits to DN42 a reply can come back over
+#   another link than the one it left by, so neither the link nor connection
+#   tracking can tell who sent a packet. The source can, because:
+# - Routers filter what they forward (see forwardRules): a link to a host
+#   may only send from that host's addresses, a link to another router from
+#   the mesh's ranges (it passes on other hosts' traffic), and nothing from
+#   outside (the internet, later DN42) may use the mesh's addresses or get
+#   into the mesh.
 #
 # Later, DN42: peers get their own interfaces (wg-dn42-<name>) and a BGP
 # protocol in the same bird, filtered separately. Keep them out of the mesh
-# interfaces, which `allowTCP` opens services on.
+# interfaces.
 #
 # The function argument exists for the VM test (./test.nix).
 {registry ? import ./registry.nix}: {
@@ -77,15 +83,26 @@
     # WireGuard allows any source on a link (Babel needs that), so check here
     # that a host only sends as itself: no host can pass for another.
     # Logged: a host sending as another one is compromised or misconfigured.
+    # A link to another router carries every host's traffic when a direct
+    # path is down, so it may send from anywhere in the mesh.
     (lib.concatMapStrings (l: let
-        not4 = "iifname \"${l.ifname}\" ip saddr != ${list (mesh.addressesOf l.peer "ipv4")}";
-        not6 = "iifname \"${l.ifname}\" ip6 saddr != ${list (mesh.addressesOf l.peer "ipv6")}";
+        viaRouter = registry.nodes.${l.peer}.router;
+        from = family:
+          if viaRouter
+          then mesh.prefixes.${family}
+          else mesh.addressesOf l.peer family;
+        who =
+          if viaRouter
+          then "mesh addresses only, from ${l.peer}"
+          else "only ${l.peer}'s addresses";
+        not4 = "iifname \"${l.ifname}\" ip saddr != ${list (from "ipv4")}";
+        not6 = "iifname \"${l.ifname}\" ip6 saddr != ${list (from "ipv6")}";
         logIt = "limit rate 10/minute burst 5 packets log prefix \"mesh: spoofed source: \" level warn";
       in ''
         ${not4} ${logIt}
-        ${not4} drop comment "only ${l.peer}'s addresses"
+        ${not4} drop comment "${who}"
         ${not6} ${logIt}
-        ${not6} drop comment "only ${l.peer}'s addresses"
+        ${not6} drop comment "${who}"
       '')
       links)
     (lib.optionalString (ifnames != []) ''
@@ -98,6 +115,22 @@
       limit rate 10/minute burst 5 packets log prefix "mesh: refused forward: " level info
     ''
   ];
+
+  # mesh.allowedTCPPorts: from the mesh's ranges, over a mesh link
+  servicePorts = config.mesh.allowedTCPPorts;
+  serviceRulesNft = lib.optionalString (servicePorts != [] && ifnames != []) (let
+    ports = list (map toString servicePorts);
+  in ''
+    iifname ${meshIfs} ip saddr ${list mesh.prefixes.ipv4} tcp dport ${ports} accept comment "mesh services"
+    iifname ${meshIfs} ip6 saddr ${list mesh.prefixes.ipv6} tcp dport ${ports} accept comment "mesh services"
+  '');
+  serviceRulesIptables = lib.concatStrings (lib.flatten (map (i:
+    map (port: [
+      (map (p: "iptables -A nixos-fw -i ${i} -s ${p} -p tcp --dport ${toString port} -j nixos-fw-accept\n") mesh.prefixes.ipv4)
+      (map (p: "ip6tables -A nixos-fw -i ${i} -s ${p} -p tcp --dport ${toString port} -j nixos-fw-accept\n") mesh.prefixes.ipv6)
+    ])
+    servicePorts)
+  ifnames));
 
   birdConfig = ''
     router id ${node.ipv4};
@@ -159,131 +192,141 @@
     }
   '';
 in {
-  warnings =
-    map (l: "mesh: link ${l.from} -> ${l.to} is skipped until both public keys are in mods/net/mesh/registry.nix")
-    (mesh.pendingLinksOf me);
-
-  networking = {
-    wireguard.interfaces = lib.listToAttrs (map (l:
-      lib.nameValuePair l.ifname {
-        ips = ["fe80::${toString node.id}/64"];
-        privateKeyFile = keyFile;
-        inherit (l) listenPort mtu;
-        # routes come from Babel, not from allowedIPs
-        allowedIPsAsRoutes = false;
-        peers = [
-          {
-            name = l.peer;
-            inherit (registry.nodes.${l.peer}) publicKey;
-            allowedIPs = ["0.0.0.0/0" "::/0"];
-            inherit (l) endpoint;
-            # keeps the NAT mapping open on the dialing side
-            persistentKeepalive =
-              if l.endpoint != null
-              then 25
-              else null;
-          }
-        ];
-      })
-    links);
-
-    firewall = {
-      allowedUDPPorts = lib.filter (p: p != null) (map (l: l.listenPort) links);
-      interfaces = lib.genAttrs ifnames (_: {allowedUDPPorts = [babelPort];});
-      # filterForward needs the nftables firewall
-      filterForward = node.router;
-      extraForwardRules = lib.mkIf node.router forwardRules;
-    };
-    nftables.enable = lib.mkIf node.router true;
-
-    # Every host by name, see `domain` in ./registry.nix
-    hosts = mesh.hostEntries;
+  options.mesh.allowedTCPPorts = lib.mkOption {
+    type = lib.types.listOf lib.types.port;
+    default = [];
+    description = "TCP ports open to the mesh's hosts only, over its links.";
   };
 
-  boot.kernel.sysctl = lib.mkIf node.router {
-    "net.ipv4.ip_forward" = 1;
-    "net.ipv6.conf.all.forwarding" = 1;
-  };
+  config = {
+    warnings =
+      map (l: "mesh: link ${l.from} -> ${l.to} is skipped until both public keys are in mods/net/mesh/registry.nix")
+      (mesh.pendingLinksOf me);
 
-  services.bird = {
-    enable = true;
-    config = birdConfig;
-  };
+    networking = {
+      wireguard.interfaces = lib.listToAttrs (map (l:
+        lib.nameValuePair l.ifname {
+          ips = ["fe80::${toString node.id}/64"];
+          privateKeyFile = keyFile;
+          inherit (l) listenPort mtu;
+          # routes come from Babel, not from allowedIPs
+          allowedIPsAsRoutes = false;
+          peers = [
+            {
+              name = l.peer;
+              inherit (registry.nodes.${l.peer}) publicKey;
+              allowedIPs = ["0.0.0.0/0" "::/0"];
+              inherit (l) endpoint;
+              # keeps the NAT mapping open on the dialing side
+              persistentKeepalive =
+                if l.endpoint != null
+                then 25
+                else null;
+            }
+          ];
+        })
+      links);
 
-  sops.secrets = lib.mkIf useSops {
-    "wireguard/private_key" = {
-      owner = "root";
-      mode = "0400";
-      sopsFile = node.sopsFile or null;
-    };
-  };
-
-  systemd.services = {
-    # The stable addresses. Not networking.interfaces.lo: its unit is only
-    # pulled in by network.target, which a switch never re-starts
-    # (RefuseManualStart), so a new address would wait for a reboot.
-    # A change reloads it rather than restarting it: a restart would drop the
-    # addresses for a moment, and with them the routes and the SSH session
-    # of a deploy running over the mesh. The addresses it added are kept in
-    # a file, so the reload removes only those no longer configured.
-    mesh-address = let
-      state = "/run/mesh-address";
-      apply = ''
-        want="${lib.concatStringsSep " " onLo}"
-        if [ -f ${state} ]; then
-          for a in $(cat ${state}); do
-            case " $want " in
-              *" $a "*) ;;
-              *) ip address del "$a" dev lo || true ;;
-            esac
-          done
-        fi
-        for a in $want; do
-          ip address replace "$a" dev lo
-        done
-        echo "$want" > ${state}
-      '';
-    in {
-      description = "Stable mesh addresses on lo";
-      wantedBy = ["multi-user.target"];
-      before = ["bird.service"];
-      path = [pkgs.iproute2];
-      serviceConfig = {
-        Type = "oneshot";
-        RemainAfterExit = true;
+      firewall = {
+        allowedUDPPorts = lib.filter (p: p != null) (map (l: l.listenPort) links);
+        interfaces = lib.genAttrs ifnames (_: {allowedUDPPorts = [babelPort];});
+        # filterForward needs the nftables firewall
+        filterForward = node.router;
+        extraForwardRules = lib.mkIf node.router forwardRules;
+        extraInputRules = lib.mkIf config.networking.nftables.enable serviceRulesNft;
+        extraCommands = lib.mkIf (!config.networking.nftables.enable) serviceRulesIptables;
       };
-      reloadIfChanged = true;
-      script = apply;
-      reload = apply;
-      preStop = ''
-        if [ -f ${state} ]; then
-          for a in $(cat ${state}); do
-            ip address del "$a" dev lo || true
-          done
-          rm ${state}
-        fi
-      '';
+      nftables.enable = lib.mkIf node.router true;
+
+      # Every host by name, see `domain` in ./registry.nix
+      hosts = mesh.hostEntries;
     };
 
-    # Hosts without sops: create the key on first boot, it never leaves the host.
-    wireguard-mesh-key = lib.mkIf (!useSops) {
-      description = "Generate the mesh WireGuard key";
-      wantedBy = ["multi-user.target"];
-      before = map (n: "wireguard-${n}.service") ifnames;
-      requiredBy = map (n: "wireguard-${n}.service") ifnames;
-      path = [pkgs.wireguard-tools];
-      serviceConfig = {
-        Type = "oneshot";
-        RemainAfterExit = true;
+    boot.kernel.sysctl = lib.mkIf node.router {
+      "net.ipv4.ip_forward" = 1;
+      "net.ipv6.conf.all.forwarding" = 1;
+    };
+
+    services.bird = {
+      enable = true;
+      config = birdConfig;
+    };
+
+    sops.secrets = lib.mkIf useSops {
+      "wireguard/private_key" = {
+        owner = "root";
+        mode = "0400";
+        sopsFile = node.sopsFile or null;
       };
-      script = ''
-        if [ ! -s ${keyFile} ]; then
-          umask 077
-          mkdir -p "$(dirname ${keyFile})"
-          wg genkey > ${keyFile}
-        fi
-        echo "mesh public key (put it in mods/net/mesh/registry.nix): $(wg pubkey < ${keyFile})"
-      '';
+    };
+
+    systemd.services = {
+      # The stable addresses. Not networking.interfaces.lo: its unit is only
+      # pulled in by network.target, which a switch never re-starts
+      # (RefuseManualStart), so a new address would wait for a reboot.
+      # A change reloads it rather than restarting it: a restart would drop the
+      # addresses for a moment, and with them the routes and the SSH session
+      # of a deploy running over the mesh. The addresses it added are kept in
+      # a file, so the reload removes only those no longer configured.
+      mesh-address = let
+        state = "/run/mesh-address";
+        apply = ''
+          want="${lib.concatStringsSep " " onLo}"
+          if [ -f ${state} ]; then
+            for a in $(cat ${state}); do
+              case " $want " in
+                *" $a "*) ;;
+                *) ip address del "$a" dev lo || true ;;
+              esac
+            done
+          fi
+          for a in $want; do
+            ip address replace "$a" dev lo
+          done
+          echo "$want" > ${state}
+        '';
+      in {
+        description = "Stable mesh addresses on lo";
+        wantedBy = ["multi-user.target"];
+        before = ["bird.service"];
+        path = [pkgs.iproute2];
+        serviceConfig = {
+          Type = "oneshot";
+          RemainAfterExit = true;
+        };
+        reloadIfChanged = true;
+        script = apply;
+        reload = apply;
+        preStop = ''
+          if [ -f ${state} ]; then
+            for a in $(cat ${state}); do
+              ip address del "$a" dev lo || true
+            done
+            rm ${state}
+          fi
+        '';
+      };
+
+      # Hosts without sops: create the key on first boot, it never leaves the host.
+      wireguard-mesh-key = lib.mkIf (!useSops) {
+        description = "Generate the mesh WireGuard key";
+        wantedBy = ["multi-user.target"];
+        before = map (n: "wireguard-${n}.service") ifnames;
+        requiredBy = map (n: "wireguard-${n}.service") ifnames;
+        path = [pkgs.wireguard-tools];
+        serviceConfig = {
+          Type = "oneshot";
+          RemainAfterExit = true;
+        };
+        script = ''
+          if [ ! -s ${keyFile} ]; then
+            umask 077
+            mkdir -p "$(dirname ${keyFile})"
+            wg genkey > ${keyFile}
+          fi
+          echo "mesh public key (put it in mods/net/mesh/registry.nix): $(wg pubkey < ${keyFile})"
+        '';
+      };
     };
   };
 }
