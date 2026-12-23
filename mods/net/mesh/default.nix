@@ -21,14 +21,27 @@
 #   another link than the one it left by, so neither the link nor connection
 #   tracking can tell who sent a packet. The source can, because:
 # - Routers filter what they forward (see forwardRules): a link to a host
-#   may only send from that host's addresses, a link to another router from
-#   the mesh's ranges (it passes on other hosts' traffic), and nothing from
-#   outside (the internet, later DN42) may use the mesh's addresses or get
-#   into the mesh.
+#   may only send from that host's addresses, DN42 may not use the mesh's
+#   addresses at all, and the internet does not get forwarded anywhere. A
+#   link to another router may send anything: it carries other hosts'
+#   traffic, and DN42's between routers.
 #
-# Later, DN42: peers get their own interfaces (wg-dn42-<name>) and a BGP
-# protocol in the same bird, filtered separately. Keep them out of the mesh
-# interfaces.
+# DN42 (routers only; the data is `dn42` in ./registry.nix):
+# - The routers talk BGP to each other (iBGP, a full mesh, between their
+#   stable addresses, next hop themselves): what one learns from its DN42
+#   peers, the others learn from it, and reach it over the mesh by the path
+#   Babel found. Each sends DN42 traffic out by whichever router BGP likes
+#   best (shortest AS path, then the nearest), nothing goes through a hub.
+# - They announce the mesh's ranges to DN42, and give the other hosts DN42's
+#   ranges through Babel: those hosts send DN42 traffic to the nearest
+#   router. Both sets are unreachable routes on the routers, so an address
+#   nobody has is dropped there, never sent out to the internet.
+# - DN42 may reach the mesh's hosts, whose own firewalls decide (mesh
+#   services take the mesh's addresses only). With several exits a reply can
+#   come back through another router than its request left by, so routers
+#   cannot keep DN42 out by connection state.
+# - Peers get their own interfaces (wg-dn42-<name>), kept out of the mesh's,
+#   and an eBGP protocol each (next step).
 #
 # The function argument exists for the VM test (./test.nix).
 {registry ? import ./registry.nix}: {
@@ -64,10 +77,64 @@
   meshRoutes4 = set "{32,32}" mesh.prefixes.ipv4;
   meshRoutes6 = set "{128,128}" mesh.prefixes.ipv6;
 
-  exportCond =
+  # Routers pass on what they learned, and DN42's ranges (dn42ranges4/6).
+  exportCond = family:
     if node.router
-    then "source ~ [ RTS_DEVICE, RTS_BABEL ]"
+    then "source ~ [ RTS_DEVICE, RTS_BABEL ] || proto = \"dn42ranges${family}\""
     else "source = RTS_DEVICE";
+
+  # Other hosts also take DN42's ranges from the routers, exactly those.
+  importCond = family: let
+    hosts =
+      if family == "4"
+      then meshRoutes4
+      else meshRoutes6;
+    ranges = set "" mesh.dn42Ranges."ipv${family}";
+  in
+    if node.router
+    then "net ~ ${hosts}"
+    else "net ~ ${hosts} || net ~ ${ranges}";
+
+  inherit (registry.dn42) asn;
+  unreachable = xs: lib.concatMapStrings (x: "  route ${x} unreachable;\n") xs;
+  # The other routers, over IPv4 and IPv6 each, between stable addresses.
+  ibgp = lib.concatMapStrings (peer: let
+    p = registry.nodes.${peer};
+  in ''
+    protocol bgp ibgp4_${peer} {
+      local ${node.ipv4} as ${toString asn};
+      neighbor ${p.ipv4} as ${toString asn};
+      ipv4 { import all; export where source = RTS_BGP; next hop self; };
+    }
+    protocol bgp ibgp6_${peer} {
+      local ${node.ipv6} as ${toString asn};
+      neighbor ${p.ipv6} as ${toString asn};
+      ipv6 { import all; export where source = RTS_BGP; next hop self; };
+    }
+  '') (mesh.routersBut me);
+
+  routerConfig = ''
+    # The mesh's ranges, announced to DN42: dropped here for the addresses
+    # no host has (more specific Babel routes win for the others).
+    protocol static own4 {
+      ipv4;
+    ${unreachable mesh.prefixes.ipv4}}
+    protocol static own6 {
+      ipv6;
+    ${unreachable mesh.prefixes.ipv6}}
+
+    # DN42's ranges, for the other hosts (through Babel), and dropped here
+    # for what BGP knows nothing more specific about.
+    protocol static dn42ranges4 {
+      ipv4;
+    ${unreachable mesh.dn42Ranges.ipv4}}
+    protocol static dn42ranges6 {
+      ipv6;
+    ${unreachable mesh.dn42Ranges.ipv6}}
+
+    # iBGP: next hops are the other routers' stable addresses, resolved
+    # through the routes Babel installs (gateway recursive, the iBGP default).
+    ${ibgp}'';
 
   # "tunnel" is wired with an RTT-based cost added: fast paths are preferred.
   babelInterfaces = lib.concatMapStringsSep "\n" (l: "  interface \"${l.ifname}\" { type tunnel; rxcost ${toString l.cost}; };") links;
@@ -83,35 +150,29 @@
     # WireGuard allows any source on a link (Babel needs that), so check here
     # that a host only sends as itself: no host can pass for another.
     # Logged: a host sending as another one is compromised or misconfigured.
-    # A link to another router carries every host's traffic when a direct
-    # path is down, so it may send from anywhere in the mesh.
+    # Not on links to other routers, which pass on everyone's traffic.
     (lib.concatMapStrings (l: let
-        viaRouter = registry.nodes.${l.peer}.router;
-        from = family:
-          if viaRouter
-          then mesh.prefixes.${family}
-          else mesh.addressesOf l.peer family;
-        who =
-          if viaRouter
-          then "mesh addresses only, from ${l.peer}"
-          else "only ${l.peer}'s addresses";
-        not4 = "iifname \"${l.ifname}\" ip saddr != ${list (from "ipv4")}";
-        not6 = "iifname \"${l.ifname}\" ip6 saddr != ${list (from "ipv6")}";
-        logIt = "limit rate 10/minute burst 5 packets log prefix \"mesh: spoofed source: \" level warn";
-      in ''
-        ${not4} ${logIt}
-        ${not4} drop comment "${who}"
-        ${not6} ${logIt}
-        ${not6} drop comment "${who}"
-      '')
-      links)
-    (lib.optionalString (ifnames != []) ''
-      iifname ${meshIfs} oifname ${meshIfs} accept comment "mesh to mesh"
-      iifname ${meshIfs} oifname ${dn42Ifs} accept comment "mesh out to DN42"
-    '')
+      not4 = "iifname \"${l.ifname}\" ip saddr != ${list (mesh.addressesOf l.peer "ipv4")}";
+      not6 = "iifname \"${l.ifname}\" ip6 saddr != ${list (mesh.addressesOf l.peer "ipv6")}";
+      logIt = "limit rate 10/minute burst 5 packets log prefix \"mesh: spoofed source: \" level warn";
+    in ''
+      ${not4} ${logIt}
+      ${not4} drop comment "only ${l.peer}'s addresses"
+      ${not6} ${logIt}
+      ${not6} drop comment "only ${l.peer}'s addresses"
+    '') (lib.filter (l: !registry.nodes.${l.peer}.router) links))
+    # Before anything is accepted: the mesh's services trust its addresses.
     ''
       iifname ${dn42Ifs} ip saddr ${list mesh.prefixes.ipv4} drop comment "DN42 using our addresses"
       iifname ${dn42Ifs} ip6 saddr ${list mesh.prefixes.ipv6} drop comment "DN42 using our addresses"
+    ''
+    (lib.optionalString (ifnames != []) ''
+      iifname ${meshIfs} oifname ${meshIfs} accept comment "within the mesh, and DN42 between routers"
+      iifname ${meshIfs} oifname ${dn42Ifs} accept comment "out to DN42"
+      iifname ${dn42Ifs} oifname ${meshIfs} accept comment "DN42 in: hosts filter for themselves"
+    '')
+    ''
+      iifname ${dn42Ifs} oifname ${dn42Ifs} accept comment "DN42 transit"
       limit rate 10/minute burst 5 packets log prefix "mesh: refused forward: " level info
     ''
   ];
@@ -152,16 +213,18 @@
       randomize router id yes;
     ${babelInterfaces}
       ipv4 {
-        import where net ~ ${meshRoutes4};
-        export where ${exportCond};
+        import where ${importCond "4"};
+        export where ${exportCond "4"};
       };
       ipv6 {
-        import where net ~ ${meshRoutes6};
-        export where ${exportCond};
+        import where ${importCond "6"};
+        export where ${exportCond "6"};
       };
     }
+    ${lib.optionalString node.router routerConfig}
 
-    # Install what Babel learned. The source address makes replies come back
+    # Install what Babel and BGP learned, and the routers' unreachable ranges.
+    # The source address makes replies come back
     # to the stable address, not to whatever the kernel would pick (a LAN IP).
     # Always the main address, never the secondary one.
     # scan time: bird 3.4 can lose a route update when Babel withdraws a route
@@ -173,7 +236,8 @@
       ipv4 {
         import none;
         export filter {
-          if source != RTS_BABEL then reject;
+          if proto = "own4" || proto = "dn42ranges4" then accept;
+          if source !~ [ RTS_BABEL, RTS_BGP ] then reject;
           krt_prefsrc = ${node.ipv4};
           accept;
         };
@@ -184,7 +248,8 @@
       ipv6 {
         import none;
         export filter {
-          if source != RTS_BABEL then reject;
+          if proto = "own6" || proto = "dn42ranges6" then accept;
+          if source !~ [ RTS_BABEL, RTS_BGP ] then reject;
           krt_prefsrc = ${node.ipv6};
           accept;
         };
@@ -199,6 +264,9 @@ in {
   };
 
   config = {
+    # iBGP between routers, over the mesh
+    mesh.allowedTCPPorts = lib.mkIf node.router [179];
+
     warnings =
       map (l: "mesh: link ${l.from} -> ${l.to} is skipped until both public keys are in mods/net/mesh/registry.nix")
       (mesh.pendingLinksOf me);
@@ -233,7 +301,10 @@ in {
         # filterForward needs the nftables firewall
         filterForward = node.router;
         extraForwardRules = lib.mkIf node.router forwardRules;
-        extraInputRules = lib.mkIf config.networking.nftables.enable serviceRulesNft;
+        extraInputRules = lib.mkIf config.networking.nftables.enable (serviceRulesNft
+          + lib.optionalString node.router ''
+            iifname ${dn42Ifs} tcp dport 179 accept comment "BGP with DN42 peers"
+          '');
         extraCommands = lib.mkIf (!config.networking.nftables.enable) serviceRulesIptables;
       };
       nftables.enable = lib.mkIf node.router true;

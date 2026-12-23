@@ -39,6 +39,12 @@ in rec {
   # range or several, to renumber).
   prefixes = lib.mapAttrs (_: lib.toList) registry.prefixes;
 
+  # DN42's address space, as lists, same shape.
+  dn42Ranges = lib.mapAttrs (_: lib.toList) registry.dn42.ranges;
+
+  # Every router but `host`: its iBGP neighbors.
+  routersBut = host: lib.filter (n: n != host && nodes.${n}.router) (lib.attrNames nodes);
+
   # Every address of `host` in `family` ("ipv4" or "ipv6"), its main one first.
   addressesOf = host: family: let
     n = nodes.${host};
