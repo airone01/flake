@@ -1,0 +1,46 @@
+name: ci-success
+
+on:
+  pull_request:
+
+permissions:
+  checks: read
+  statuses: read
+  contents: read
+
+jobs:
+  ci-success:
+    name: ci-success
+    runs-on: ubuntu-latest
+    steps:
+      - name: Skip for release-please
+        if: github.head_ref == 'release-please--branches--main'
+        run: echo "skipping."
+
+      - name: Wait for CI
+        if: github.head_ref != 'release-please--branches--main'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          deadline=$(( $(date +%s) + 1800 )) # 30 mins
+
+          while :; do
+            state=$(gh api --paginate "repos/$REPO/commits/$SHA/status" \
+                      --jq '.statuses[] | select(.context=="LSTR") | .state' 2>/dev/null \
+                      | tail -n1 || true)
+
+            echo "LSTR status: ${state:-<not posted yet>}"
+
+            case "$state" in
+              success)       echo "CI succeeded."; exit 0 ;;
+              failure|error) echo "CI failed: $state"; exit 1 ;;
+            esac
+
+            if [ "$(date +%s)" -ge "$deadline" ]; then
+              echo "Timed out after 30m waiting for LSTR."; exit 1
+            fi
+            sleep 15
+          done
