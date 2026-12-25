@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.5.0](https://github.com/airone01/flake/compare/cetus-v1.4.2...cetus-v1.5.0) (2026-12-25)
+
+
+### Features
+
+* **cetus:** samba share ([995a88c](https://github.com/airone01/flake/commit/995a88cc17054267fe9070c34fd0075f051b28ba))
+
 ## [1.4.2](https://github.com/airone01/flake/compare/cetus-v1.4.1...cetus-v1.4.2) (2026-12-25)
 
 

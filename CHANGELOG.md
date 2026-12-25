@@ -1,5 +1,12 @@
 # Changelog
 
+## [14.11.0](https://github.com/airone01/flake/compare/flake-v14.10.0...flake-v14.11.0) (2026-12-25)
+
+
+### Features
+
+* **cetus:** samba share ([995a88c](https://github.com/airone01/flake/commit/995a88cc17054267fe9070c34fd0075f051b28ba))
+
 ## [14.10.0](https://github.com/airone01/flake/compare/flake-v14.9.0...flake-v14.10.0) (2026-12-25)
 
 
