@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.0](https://github.com/airone01/flake/compare/lstr-v0.6.1...lstr-v0.7.0) (2026-12-25)
+
+
+### Features
+
+* **lstr:** skip checks on some branches ([b4b250d](https://github.com/airone01/flake/commit/b4b250d3045d69ad5f50c5be2db8b8f4a45a865e))
+
 ## [0.6.1](https://github.com/airone01/flake/compare/lstr-v0.6.0...lstr-v0.6.1) (2026-12-25)
 
 

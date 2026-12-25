@@ -1,5 +1,5 @@
 {
-  ".": "14.9.0",
+  ".": "14.10.0",
   "hosts/caelum": "0.2.0",
   "hosts/cassiopeia": "1.4.0",
   "hosts/cetus": "1.4.2",
@@ -7,7 +7,7 @@
   "hosts/hercules": "1.5.1",
   "hosts/lyra": "1.1.0",
   "pkgs/fmath": "0.3.0",
-  "pkgs/lstr": "0.6.1",
+  "pkgs/lstr": "0.7.0",
   "pkgs/noctalia": "5.0.1",
   "pkgs/nvim": "5.0.0",
   "pkgs/website": "2.1.0"
