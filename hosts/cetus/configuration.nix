@@ -14,6 +14,7 @@
     ../../mods/srv/mcheads.nix
     (import ../../mods/net/mesh {})
     ../../mods/srv/lstr.nix
+    ../../mods/srv/samba.nix
   ];
 
   networking = {

@@ -7,7 +7,7 @@ keys:
   - &cetus age1lw73ydjttuaxyzlx6tez8jcxakt62yxf5q84swk6ut6sq36p3qqqra67v3
   - &lyra age1u27xlvk5slpyeryp7h5st6surn87rvlz0zsjvr9utn0p98kjw43qf68dql
 creation_rules:
-  # Anubis key: both Cetus (gitea/searchix Anubis) and Hercules (website Anubis) need it
+  # Anubis key: Cetus and Hercules both need it
   - path_regex: secrets/anubis\.yaml$
     key_groups:
       - age:
@@ -39,6 +39,12 @@ creation_rules:
           - *cetus
   # LSTR GitHub App secrets: Cetus only
   - path_regex: secrets/lstr\.yaml$
+    key_groups:
+      - age:
+          - *backup
+          - *cetus
+  # Samba share password: Cetus only
+  - path_regex: secrets/samba\.yaml$
     key_groups:
       - age:
           - *backup
