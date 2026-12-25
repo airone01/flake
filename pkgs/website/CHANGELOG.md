@@ -1,5 +1,23 @@
 # Changelog
 
+## [2.1.0](https://github.com/airone01/flake/compare/website-v2.0.1...website-v2.1.0) (2026-12-25)
+
+
+### Features
+
+* **website:** cartridges ([dd6ba6b](https://github.com/airone01/flake/commit/dd6ba6b66f2b3c4a21510f8dea23c266c58313e2))
+* **website:** cooler status bar ([f0afc2c](https://github.com/airone01/flake/commit/f0afc2c9c97e518c463152857cf4548efcd3e813))
+* **website:** network topology ([9ef1a3f](https://github.com/airone01/flake/commit/9ef1a3f700fbb173e4a64321f08bfcd73b2d29f8))
+* **website:** pullable handle ([81852fc](https://github.com/airone01/flake/commit/81852fc4430f07618eec3923881d7e953f884174))
+
+
+### Bug Fixes
+
+* **website:** better padding ([e356e1b](https://github.com/airone01/flake/commit/e356e1be230a3c4aa025b35e239be9a817f9ddb8))
+* **website:** mobile width ([8c091e5](https://github.com/airone01/flake/commit/8c091e57d6df679a44adba4b9a40a3405ae70bb8))
+* **website:** sticky status bar ([85af305](https://github.com/airone01/flake/commit/85af3050b3745a197197a7ead73f24a1c4b1c660))
+* **website:** way prettier theme ([ecd3782](https://github.com/airone01/flake/commit/ecd3782f7fb62509c420b79d761c34c732c4a946))
+
 ## [2.0.1](https://github.com/airone01/flake/compare/website-v2.0.0...website-v2.0.1) (2026-12-13)
 
 

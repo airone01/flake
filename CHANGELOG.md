@@ -1,5 +1,21 @@
 # Changelog
 
+## [14.9.0](https://github.com/airone01/flake/compare/flake-v14.8.0...flake-v14.9.0) (2026-12-25)
+
+
+### Features
+
+* iBGP ([2c88490](https://github.com/airone01/flake/commit/2c884905481715c4cb544b42c15de777ed529577))
+* init catus & crux ([fa5ea39](https://github.com/airone01/flake/commit/fa5ea39335172133d5c1966f3ba28f7d5d936998))
+* mesh hostnames ([7e03901](https://github.com/airone01/flake/commit/7e0390131ea33b7f269e7a503de0574c0858607b))
+* tunnels between some nodes ([6a4db0a](https://github.com/airone01/flake/commit/6a4db0a2afe880881525e4c5e14c36fa845b3313))
+* **website:** network topology ([9ef1a3f](https://github.com/airone01/flake/commit/9ef1a3f700fbb173e4a64321f08bfcd73b2d29f8))
+
+
+### Bug Fixes
+
+* firewall trust by source ([71cf1c0](https://github.com/airone01/flake/commit/71cf1c0d51118d0e24494022b1598a2586166ed2))
+
 ## [14.8.0](https://github.com/airone01/flake/compare/flake-v14.7.0...flake-v14.8.0) (2026-12-21)
 
 

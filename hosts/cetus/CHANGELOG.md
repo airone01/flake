@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.4.2](https://github.com/airone01/flake/compare/cetus-v1.4.1...cetus-v1.4.2) (2026-12-25)
+
+
+### Bug Fixes
+
+* firewall trust by source ([71cf1c0](https://github.com/airone01/flake/commit/71cf1c0d51118d0e24494022b1598a2586166ed2))
+
 ## [1.4.1](https://github.com/airone01/flake/compare/cetus-v1.4.0...cetus-v1.4.1) (2026-12-21)
 
 
