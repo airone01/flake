@@ -1,5 +1,12 @@
 # Changelog
 
+## [14.10.0](https://github.com/airone01/flake/compare/flake-v14.9.0...flake-v14.10.0) (2026-12-25)
+
+
+### Features
+
+* **lstr:** skip checks on some branches ([b4b250d](https://github.com/airone01/flake/commit/b4b250d3045d69ad5f50c5be2db8b8f4a45a865e))
+
 ## [14.9.0](https://github.com/airone01/flake/compare/flake-v14.8.0...flake-v14.9.0) (2026-12-25)
 
 
