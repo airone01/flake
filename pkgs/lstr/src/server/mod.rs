@@ -35,6 +35,8 @@ pub struct Config {
     pub app: Option<App>,
     /// GitHub logins of the admins, who approve repositories
     pub admins: Vec<String>,
+    /// Globs of branch names to skip
+    pub skip_branches: Vec<String>,
     pub urls: Urls,
     pub jobs: usize,
     pub public_url: Option<String>,
@@ -53,6 +55,43 @@ impl Config {
     pub fn is_admin(&self, login: &str) -> bool {
         self.admins.iter().any(|a| a.eq_ignore_ascii_case(login))
     }
+
+    /// Whether a branch matches any `--skip-branch` glob. Only ever called with
+    /// the repository's own branches, never a fork's.
+    pub fn skip_branch(&self, branch: &str) -> bool {
+        self.skip_branches.iter().any(|p| glob_match(p, branch))
+    }
+}
+
+/// Matches a shell-style glob against `text`. `*` stands for any run of
+/// characters including none, `?` for exactly one; every other character is
+/// literal. There are no character classes, and `/` is ordinary, so `*` spans
+/// path separators (branch names may contain `/`).
+fn glob_match(pattern: &str, text: &str) -> bool {
+    let (pat, txt): (Vec<char>, Vec<char>) = (pattern.chars().collect(), text.chars().collect());
+    let (mut p, mut t) = (0, 0);
+    // Where to resume if a tentative `*` match has to grow by one character.
+    let (mut star, mut matched) = (None, 0);
+    while t < txt.len() {
+        if p < pat.len() && (pat[p] == '?' || pat[p] == txt[t]) {
+            p += 1;
+            t += 1;
+        } else if p < pat.len() && pat[p] == '*' {
+            star = Some(p);
+            matched = t;
+            p += 1;
+        } else if let Some(s) = star {
+            p = s + 1;
+            matched += 1;
+            t = matched;
+        } else {
+            return false;
+        }
+    }
+    while p < pat.len() && pat[p] == '*' {
+        p += 1;
+    }
+    p == pat.len()
 }
 
 /// Catches up with installations GitHub knows of but LSTR missed, e.g.
@@ -206,6 +245,32 @@ fn log_path(queue: &Queue, path: &str) -> Option<PathBuf> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn globs() {
+        assert!(glob_match(
+            "release-please--branches--*",
+            "release-please--branches--main"
+        ));
+        assert!(glob_match(
+            "release-please--branches--*",
+            "release-please--branches--feature/x"
+        ));
+        assert!(!glob_match("release-please--branches--*", "release-please"));
+        assert!(!glob_match(
+            "release-please--branches--*",
+            "feature/release-please--branches--x"
+        ));
+        assert!(glob_match("*", "anything"));
+        assert!(glob_match("main", "main"));
+        assert!(!glob_match("main", "mainline"));
+        assert!(glob_match("v?.?", "v1.2"));
+        assert!(!glob_match("v?.?", "v1.23"));
+        assert!(glob_match("a*b*c", "axxbyyc"));
+        assert!(!glob_match("a*b*c", "axxbyy"));
+        assert!(glob_match("", ""));
+        assert!(!glob_match("", "x"));
+    }
 
     #[test]
     fn log_paths() {

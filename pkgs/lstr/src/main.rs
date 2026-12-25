@@ -146,6 +146,13 @@ enum Commands {
             help = "GitHub login of an admin, who approves repositories; repeatable"
         )]
         admins: Vec<String>,
+        #[arg(
+            long = "skip-branch",
+            value_name = "GLOB",
+            help = "Glob of a branch to skip, e.g. 'release-please--branches--*'; \
+                    matches the repository's own branches only, never forks'; repeatable"
+        )]
+        skip_branches: Vec<String>,
         #[arg(long, default_value_t = 1, help = "Jobs to run in parallel")]
         jobs: usize,
         #[arg(
@@ -294,6 +301,7 @@ fn run(args: Cli) -> Result<()> {
             github_url,
             github_api_url,
             admins,
+            skip_branches,
             jobs,
             public_url,
             github_client_id,
@@ -301,6 +309,7 @@ fn run(args: Cli) -> Result<()> {
         } => server::serve(server::Config {
             listen,
             state_dir,
+            skip_branches,
             secret: server::read_secret(&webhook_secret_file)?.into_bytes(),
             app: match (github_app_id, github_app_key_file, github_app_slug) {
                 (Some(id), Some(key), Some(slug)) => {

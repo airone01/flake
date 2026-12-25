@@ -34,6 +34,7 @@ in {
     publicUrl = "https://lstr.air1.one";
     # their own repositories need no approval
     admins = ["airone01"];
+    skipBranches = ["release-please--branches--*"];
     webhookSecretFile = secret "webhook_secret";
     githubApp = {
       id = 2748973;
