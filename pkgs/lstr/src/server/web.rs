@@ -283,6 +283,7 @@ fn handle_event(state: &AppState, event: Event) -> anyhow::Result<Handled> {
         }
         Event::Build {
             repo,
+            branch,
             push,
             request,
         } => {
@@ -296,8 +297,13 @@ fn handle_event(state: &AppState, event: Event) -> anyhow::Result<Handled> {
             if !known.builds() {
                 return Ok(Handled::Done("repository not enabled"));
             }
-            if let Some((pushed, default)) = push
-                && pushed != *known.branch.as_ref().unwrap_or(&default)
+            // `branch` is always this repository's own, never a fork's, so a
+            // fork can't dodge checks by matching the skip pattern.
+            if state.cfg.skip_branch(&branch) {
+                return Ok(Handled::Done("skipped branch"));
+            }
+            if let Some(default) = push
+                && branch != *known.branch.as_ref().unwrap_or(&default)
             {
                 return Ok(Handled::Done("other branch"));
             }
@@ -798,6 +804,7 @@ mod tests {
             secret: b"hook".to_vec(),
             app: None,
             admins: vec!["Boss".into()],
+            skip_branches: vec!["release-please--branches--*".into()],
             urls: Default::default(),
             jobs: 1,
             public_url: Some("https://lstr.test".into()),

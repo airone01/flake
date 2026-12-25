@@ -43,6 +43,17 @@ in {
       description = "GitHub logins that approve repositories; their own need no approval.";
     };
 
+    skipBranches = mkOption {
+      type = types.listOf types.str;
+      default = [];
+      example = ["release-please--branches--*"];
+      description = ''
+        Globs of branches to skip, matched against a repository's own branches
+        only (never forks'). Useful for release-automation branches such as
+        release-please's. `*` matches any run of characters, `?` one.
+      '';
+    };
+
     webhookSecretFile = mkOption {
       type = types.str;
       description = "File containing the GitHub App's webhook secret.";
@@ -131,6 +142,7 @@ in {
           ]
           ++ lib.optionals (cfg.publicUrl != null) ["--public-url" cfg.publicUrl]
           ++ lib.concatMap (a: ["--admin" a]) cfg.admins
+          ++ lib.concatMap (b: ["--skip-branch" b]) cfg.skipBranches
           ++ lib.optionals (cfg.githubApp != null) [
             "--github-app-id"
             (toString cfg.githubApp.id)

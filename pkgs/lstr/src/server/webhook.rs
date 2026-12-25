@@ -36,8 +36,12 @@ pub enum Event {
     /// Something to build, if the repository is enabled
     Build {
         repo: RepoInfo,
-        /// For pushes: the pushed branch and the repository's default branch
-        push: Option<(String, String)>,
+        /// The branch being built: the pushed branch, or a PR's head branch.
+        /// Always a branch of `repo` itself, never a fork's (forks are
+        /// `Ignored` below), so it is safe to match skip patterns against.
+        branch: String,
+        /// The repository's default branch, for pushes only; `None` for PRs.
+        push: Option<String>,
         request: Request,
     },
 }
@@ -112,10 +116,8 @@ pub fn parse(event: &str, body: &[u8]) -> Result<Event> {
             }
             let repo: RepoInfo = field(&payload, "/repository")?;
             Ok(Event::Build {
-                push: Some((
-                    branch.to_string(),
-                    str_at(&payload, "/repository/default_branch")?.to_string(),
-                )),
+                branch: branch.to_string(),
+                push: Some(str_at(&payload, "/repository/default_branch")?.to_string()),
                 request: Request {
                     repo_id: repo.id,
                     repo: repo.full_name.clone(),
@@ -144,6 +146,7 @@ pub fn parse(event: &str, body: &[u8]) -> Result<Event> {
                 return Ok(Event::Ignored);
             }
             Ok(Event::Build {
+                branch: str_at(&payload, "/pull_request/head/ref")?.to_string(),
                 push: None,
                 request: Request {
                     repo_id: repo.id,
@@ -200,7 +203,7 @@ mod tests {
             "pull_request": {
                 "number": 7,
                 "base": {"sha": "aaa"},
-                "head": {"sha": "bbb", "repo": {"id": head_repo, "full_name": "x/flake"}},
+                "head": {"sha": "bbb", "ref": "feature", "repo": {"id": head_repo, "full_name": "x/flake"}},
             },
         })
         .to_string()
@@ -220,12 +223,18 @@ mod tests {
     #[test]
     fn pull_request() {
         let Event::Build {
-            push, request: r, ..
+            branch,
+            push,
+            request: r,
+            ..
         } = parse("pull_request", &pr("synchronize", 1)).unwrap()
         else {
             panic!()
         };
-        assert_eq!((push, r), (None, request(Some(7))));
+        assert_eq!(
+            (branch.as_str(), push, r),
+            ("feature", None, request(Some(7)))
+        );
         assert!(matches!(
             parse("pull_request", &pr("closed", 1)).unwrap(),
             Event::Ignored
@@ -247,6 +256,7 @@ mod tests {
             .into_bytes()
         };
         let Event::Build {
+            branch,
             push,
             request: r,
             repo,
@@ -254,7 +264,7 @@ mod tests {
         else {
             panic!()
         };
-        assert_eq!(push, Some(("dev".into(), "main".into())));
+        assert_eq!((branch.as_str(), push), ("dev", Some("main".into())));
         assert_eq!((r, repo.id), (request(None), 1));
         assert!(matches!(
             parse("push", &body("refs/tags/v1", false)).unwrap(),
