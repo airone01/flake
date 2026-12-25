@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.1](https://github.com/airone01/flake/compare/lstr-v0.6.0...lstr-v0.6.1) (2026-12-25)
+
+
+### Bug Fixes
+
+* **lstr:** fd leak ([a49b6e6](https://github.com/airone01/flake/commit/a49b6e68d73a7cd5194969eea28bc4e0853f6403))
+
 ## [0.6.0](https://github.com/airone01/flake/compare/lstr-v0.5.0...lstr-v0.6.0) (2026-12-07)
 
 

@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.5.1](https://github.com/airone01/flake/compare/hercules-v1.5.0...hercules-v1.5.1) (2026-12-25)
+
+
+### Bug Fixes
+
+* firewall trust by source ([71cf1c0](https://github.com/airone01/flake/commit/71cf1c0d51118d0e24494022b1598a2586166ed2))
+* **hercules:** uppies front replace status page ([22bc564](https://github.com/airone01/flake/commit/22bc5649a00f2541ff2648f599e805e6ae69fcd1))
+
 ## [1.5.0](https://github.com/airone01/flake/compare/hercules-v1.4.0...hercules-v1.5.0) (2026-12-21)
 
 
