@@ -7,7 +7,6 @@ in {
     ../../mods/user-env.nix
     ../../mods/srv/ssh.nix
     ../../mods/srv/builder.nix
-    ../../mods/srv/hercules-ci.nix
     ../../mods/srv/traefik.nix
     ../../mods/srv/uppies
     ../../mods/srv/ft_alive.nix

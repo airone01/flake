@@ -1,4 +1,4 @@
-{pkgs, ...}: {
+_: {
   imports = [
     ../../mods/user-env.nix
     ../../mods/sys/virt.nix
@@ -8,7 +8,6 @@
     # nix-daemon authenticates with the host key instead.
     (import ../../mods/sys/remote-builders.nix {sshKey = "/etc/ssh/ssh_host_ed25519_key";})
     (import ../../mods/srv/anubis.nix {})
-    ../../mods/srv/hercules-ci.nix
     (import ../../mods/srv/gitea.nix {enableAnubis = true;})
     (import ../../mods/srv/searchix.nix {enableAnubis = true;})
     ../../mods/srv/mcheads.nix
@@ -49,21 +48,6 @@
   systemd.services.nix-daemon.serviceConfig = {
     MemoryMax = "20G"; # prevent nix from killing server
     MemorySwapMax = "2G";
-  };
-
-  systemd.services.hercules-ci-agent = {
-    environment = {
-      # try to fix c++ mem fragmentation by injecting jemalloc to replace the
-      # glibc allocator
-      # https://github.com/jemalloc/jemalloc
-      LD_PRELOAD = "${pkgs.jemalloc}/lib/libjemalloc.so";
-    };
-
-    serviceConfig = {
-      # kill service on too much mem use anyway
-      MemoryMax = "16G";
-      MemorySwapMax = "0";
-    };
   };
 
   users.users = {

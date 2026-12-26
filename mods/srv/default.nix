@@ -3,7 +3,6 @@
   imports = [
     ./anubis.nix
     ./gitea.nix
-    ./hercules-ci.nix
     ./mcheads.nix
     ./ollama.nix
     ./searchix.nix
