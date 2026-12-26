@@ -33,6 +33,7 @@ rules:
       - lyra
       # Packages
       - fmath
+      - ft_alive
       - lstr
       - noctalia
       - nvim
