@@ -2,6 +2,7 @@
   ai-robots-txt = final.callPackage ../pkgs/ai-robots-txt/package.nix {};
   cv = final.callPackage ../pkgs/cv/package.nix {};
   fmath = final.callPackage ../pkgs/fmath/package.nix {};
+  ft_alive = final.callPackage ../pkgs/ft_alive/package.nix {};
   grout = final.callPackage ../pkgs/mek-fonts/grout.nix {};
   initomatic = final.callPackage ../pkgs/initomatic/package.nix {};
   lstr = final.callPackage ../pkgs/lstr/package.nix {nix = prev.lix;};

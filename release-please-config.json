@@ -34,6 +34,10 @@
       "release-type": "go",
       "package-name": "fmath"
     },
+    "pkgs/ft_alive": {
+      "release-type": "go",
+      "package-name": "ft_alive"
+    },
     "pkgs/lstr": {
       "release-type": "rust",
       "package-name": "lstr"
