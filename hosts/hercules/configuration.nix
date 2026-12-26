@@ -10,6 +10,7 @@ in {
     ../../mods/srv/hercules-ci.nix
     ../../mods/srv/traefik.nix
     ../../mods/srv/uppies
+    ../../mods/srv/ft_alive.nix
     (import ../../mods/srv/anubis.nix {enableTraefik = true;})
     (import ../../mods/srv/website.nix {
       enableAnubis = true;
