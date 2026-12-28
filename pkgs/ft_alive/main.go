@@ -62,6 +62,12 @@ func main() {
 		endHour    = fs.Int("active-end", envInt("FT_ALIVE_ACTIVE_END", 23), "local hour (exclusive) a campus stops being expected busy")
 		campusCSV  = fs.String("campuses", env("FT_ALIVE_CAMPUSES", ""), "comma-separated campus IDs to watch (default: all)")
 		credsStore = fs.String("credentials-store", env("FT_ALIVE_CREDENTIALS_STORE", ""), "path to persist runtime-set credentials (0600); empty disables persistence")
+		grace      = fs.Duration("grace", envDuration("FT_ALIVE_GRACE", 30*time.Minute), "how long a campus must stay low at a busy hour before it is degraded (serve)")
+		baseWeeks  = fs.Int("baseline-weeks", envInt("FT_ALIVE_BASELINE_WEEKS", 4), "past weeks the usual session count is taken over")
+		baseMin    = fs.Int("baseline-min-weeks", envInt("FT_ALIVE_BASELINE_MIN_WEEKS", 2), "weeks of history an hour needs before its usual count replaces --active-start/--active-end")
+		busyAt     = fs.Float64("busy-threshold", envFloat("FT_ALIVE_BUSY_THRESHOLD", 3), "usual session count at or above which an hour counts as busy")
+		dropRatio  = fs.Float64("drop-ratio", envFloat("FT_ALIVE_DROP_RATIO", 0.1), "also count a campus as low below this fraction of its usual count (0 disables)")
+		baseStore  = fs.String("baseline-store", env("FT_ALIVE_BASELINE_STORE", ""), "path to persist the learned baselines; empty keeps them in memory")
 	)
 	fs.Usage = func() {
 		fmt.Fprintf(os.Stderr, "usage: ft_alive [serve|check] [flags]\n\n")
@@ -110,12 +116,22 @@ func main() {
 		ft42.WithBaseURL(*baseURL),
 		ft42.WithRateLimit(*rate),
 	)
+	// A single check sweep cannot wait out a grace period, so it flags at once.
+	if cmd == "check" {
+		*grace = 0
+	}
 	mon := monitor.New(client, monitor.Config{
-		Campuses:        campuses,
-		Interval:        *interval,
-		MinActive:       *minActive,
-		ActiveStartHour: *startHour,
-		ActiveEndHour:   *endHour,
+		Campuses:         campuses,
+		Interval:         *interval,
+		MinActive:        *minActive,
+		ActiveStartHour:  *startHour,
+		ActiveEndHour:    *endHour,
+		Grace:            *grace,
+		BaselineWeeks:    *baseWeeks,
+		BaselineMinWeeks: *baseMin,
+		BusyThreshold:    *busyAt,
+		DropRatio:        *dropRatio,
+		BaselineStore:    *baseStore,
 	}, log)
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
@@ -198,7 +214,7 @@ func runCheck(ctx context.Context, mon *monitor.Monitor) error {
 		return err
 	}
 	tw := tabwriter.NewWriter(os.Stdout, 0, 2, 2, ' ', 0)
-	fmt.Fprintln(tw, "CAMPUS\tID\tSTATE\tACTIVE\tWINDOW\tNOTE")
+	fmt.Fprintln(tw, "CAMPUS\tID\tSTATE\tACTIVE\tUSUAL\tWINDOW\tNOTE")
 	downs := 0
 	for _, st := range mon.Snapshot() {
 		if st.State == monitor.StateDown {
@@ -208,8 +224,16 @@ func runCheck(ctx context.Context, mon *monitor.Monitor) error {
 		if st.ExpectedActive {
 			window = "busy"
 		}
-		fmt.Fprintf(tw, "%s\t%d\t%s\t%d\t%s\t%s\n",
-			st.Campus, st.CampusID, st.State, st.ActiveSessions, window, st.Error)
+		usual := "-"
+		if st.BaselineReady {
+			usual = strconv.FormatFloat(st.UsualSessions, 'f', 0, 64)
+		}
+		note := st.Note
+		if st.Error != "" {
+			note = st.Error
+		}
+		fmt.Fprintf(tw, "%s\t%d\t%s\t%d\t%s\t%s\t%s\n",
+			st.Campus, st.CampusID, st.State, st.ActiveSessions, usual, window, note)
 	}
 	_ = tw.Flush()
 	if downs > 0 {

@@ -16,17 +16,17 @@ ft_alive_up{campus_id="1",campus="Paris",state="up"} 1
 ```
 
 That exact line exists **only while the campus is `up`**. When it goes `down` or
-`degraded` the line changes (`state="down"` / `state="degraded"`), the keyword is
-no longer found, and Uppies flips the monitor **DOWN**.
+`degraded` the line changes (`state="down"` / `state="degraded"`), the keyword
+is no longer found, and Uppies flips the monitor **DOWN**.
 
 So: one Uppies HTTP monitor per campus, all pointing at `ft_alive`'s `/metrics`,
-each keyed on that campus's up-line. HTTP status stays `200`; the keyword does the
-work.
+each keyed on that campus's up-line. HTTP status stays `200`; the keyword does
+the work.
 
-> **Behaviour:** this treats `degraded` the same as `down` (keyword absent either
-> way). That's usually what you want — `degraded` means "suspiciously empty during
-> busy hours, look here". If you need them distinguished, add a per-campus status
-> endpoint to `ft_alive` (see the end of this doc).
+> **Behaviour:** this treats `degraded` the same as `down` (keyword absent
+> either way). That's usually what you want — `degraded` means "suspiciously
+> empty during busy hours, look here". If you need them distinguished, add a
+> per-campus status endpoint to `ft_alive` (see the end of this doc).
 
 ## Prerequisites
 
@@ -35,8 +35,10 @@ work.
   host, start it with `FT_ALIVE_LISTEN=0.0.0.0:9142` and open the firewall.
 - `ft_alive` must have credentials (see the main README). Until it does,
   `/metrics` is empty and every campus monitor will read as down — monitor
-  `ft_alive`'s own `/readyz` (200 when credentialed, else 503) to catch that case.
-- Don't point Uppies at `/healthz`: it's always `200` and carries no campus info.
+  `ft_alive`'s own `/readyz` (200 when credentialed, else 503) to catch that
+  case.
+- Don't point Uppies at `/healthz`: it's always `200` and carries no campus
+  info.
 
 ## Option A — add one by hand (web UI)
 
@@ -86,8 +88,8 @@ Two notes:
 
 - **Pin or filter first.** The full campus list includes closed/future campuses
   that always answer `502` → permanently-down monitors. Run `ft_alive` with
-  `--campuses 1,7,…` (or `FT_ALIVE_CAMPUSES`) so `/status` lists only the ones you
-  want, or filter inside the loop.
+  `--campuses 1,7,…` (or `FT_ALIVE_CAMPUSES`) so `/status` lists only the ones
+  you want, or filter inside the loop.
 - **Campus names:** the keyword embeds the name exactly as `/metrics` prints it.
   42 names are plain, so `.campus` from `/status` matches. If a name ever held a
   `"` or `\`, `/metrics` escapes it (`\"`, `\\`) — in that rare case copy the
@@ -95,15 +97,15 @@ Two notes:
 
 ## Bonus — one network-wide light
 
-After the per-campus monitors exist, add a **`group`** monitor:
-`kind:"group"`, `member_ids:[…all ids…]`, and `group_rule:"any"` (red if any
-campus is down) or `"all"` (red only if the whole network is down).
+After the per-campus monitors exist, add a **`group`** monitor: `kind:"group"`,
+`member_ids:[…all ids…]`, and `group_rule:"any"` (red if any campus is down) or
+`"all"` (red only if the whole network is down).
 
 ## Cleaner alternative (needs a small `ft_alive` change)
 
-The keyword trick is the best option with `ft_alive` unchanged. The tidier design
-is a per-campus endpoint — e.g. `GET /up/<campus_id>` returning `200` when
-up/degraded and `503` when down. Then each Uppies monitor just targets `…/up/1`
-and relies on `accepted_status_codes` (no keyword, no name-escaping), and you
-control exactly where `degraded` falls. It's a small self-contained handler; not
-built yet.
+The keyword trick is the best option with `ft_alive` unchanged. The tidier
+design is a per-campus endpoint — e.g. `GET /up/<campus_id>` returning `200`
+when up/degraded and `503` when down. Then each Uppies monitor just targets
+`…/up/1` and relies on `accepted_status_codes` (no keyword, no name-escaping),
+and you control exactly where `degraded` falls. It's a small self-contained
+handler; not built yet.

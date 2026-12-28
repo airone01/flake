@@ -95,13 +95,68 @@ in {
     activeStart = mkOption {
       type = types.ints.between 0 23;
       default = 8;
-      description = "First local hour a campus is expected to be busy.";
+      description = ''
+        First local hour a campus is expected to be busy, used until its learned
+        baseline has enough history.
+      '';
     };
 
     activeEnd = mkOption {
       type = types.ints.between 0 24;
       default = 23;
-      description = "Local hour (exclusive) a campus stops being expected busy.";
+      description = ''
+        Local hour (exclusive) a campus stops being expected busy, used until its
+        learned baseline has enough history.
+      '';
+    };
+
+    grace = mkOption {
+      type = types.str;
+      default = "30m";
+      description = ''
+        How long a campus must stay low at an hour it is usually busy before it
+        turns degraded (a Go duration). "0s" flags it on the first low reading.
+      '';
+    };
+
+    baselineWeeks = mkOption {
+      type = types.ints.positive;
+      default = 4;
+      description = "Past weeks the usual session count of each hour of the week is taken over.";
+    };
+
+    baselineMinWeeks = mkOption {
+      type = types.ints.positive;
+      default = 2;
+      description = ''
+        Weeks of history an hour needs before its usual count replaces the fixed
+        activeStart/activeEnd window.
+      '';
+    };
+
+    busyThreshold = mkOption {
+      type = types.either types.ints.positive types.float;
+      default = 3;
+      description = "Usual session count at or above which an hour counts as busy.";
+    };
+
+    dropRatio = mkOption {
+      type = types.either types.ints.unsigned types.float;
+      default = 0.1;
+      description = ''
+        Also count a campus as low when its sessions fall below this fraction of
+        its usual count. 0 disables it.
+      '';
+    };
+
+    baselineStore = mkOption {
+      type = types.nullOr types.str;
+      default = "/var/lib/ft_alive/baseline.json";
+      description = ''
+        Where the learned baselines are persisted, so a restart does not start
+        learning over. Null keeps them in memory only. The default lives in the
+        service's StateDirectory.
+      '';
     };
 
     rate = mkOption {
@@ -161,7 +216,18 @@ in {
             (toString cfg.activeEnd)
             "--rate"
             (toString cfg.rate)
+            "--grace"
+            cfg.grace
+            "--baseline-weeks"
+            (toString cfg.baselineWeeks)
+            "--baseline-min-weeks"
+            (toString cfg.baselineMinWeeks)
+            "--busy-threshold"
+            (toString cfg.busyThreshold)
+            "--drop-ratio"
+            (toString cfg.dropRatio)
           ]
+          ++ lib.optionals (cfg.baselineStore != null) ["--baseline-store" cfg.baselineStore]
           ++ lib.optionals (cfg.credentialsStore != null) ["--credentials-store" cfg.credentialsStore]
           ++ lib.optionals (cfg.clientId != "") ["--client-id" cfg.clientId]
           ++ lib.optionals (cfg.campuses != []) ["--campuses" (lib.concatMapStringsSep "," toString cfg.campuses)]

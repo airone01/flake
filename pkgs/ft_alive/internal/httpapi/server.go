@@ -173,9 +173,25 @@ func (s *Server) metrics(w http.ResponseWriter, _ *http.Request) {
 		line(&b, "ft_alive_active_sessions", st, st.ActiveSessions)
 	}
 
-	help(&b, "ft_alive_expected_active", "1 if the campus is within its configured busy hours.")
+	help(&b, "ft_alive_expected_active", "1 if the campus is usually busy at this hour (learned baseline, or the fixed window until it is ready).")
 	for _, st := range snap {
 		line(&b, "ft_alive_expected_active", st, b2i(st.ExpectedActive))
+	}
+
+	help(&b, "ft_alive_usual_sessions", "Usual open sessions for this hour of the week, once the baseline has enough history.")
+	for _, st := range snap {
+		if !st.BaselineReady {
+			continue
+		}
+		line(&b, "ft_alive_usual_sessions", st, int(st.UsualSessions+0.5))
+	}
+
+	help(&b, "ft_alive_low_since_timestamp_seconds", "Unix time the campus went low at a busy hour; absent when it is not low.")
+	for _, st := range snap {
+		if st.LowSince.IsZero() {
+			continue
+		}
+		line(&b, "ft_alive_low_since_timestamp_seconds", st, int(st.LowSince.Unix()))
 	}
 
 	help(&b, "ft_alive_last_scrape_timestamp_seconds", "Unix time of the last scrape of the campus.")
