@@ -32,11 +32,19 @@ rules:
       - hercules
       - lyra
       # Packages
+      - ai-robots-txt
+      - cv
       - fmath
       - ft_alive
+      - initomatic
       - lstr
+      - mcheads
+      - mek-fonts
+      - niri
       - noctalia
       - nvim
+      - uppies
+      - wallpapers
       - website
 
   # Other rules
