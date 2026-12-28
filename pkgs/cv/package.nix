@@ -54,11 +54,11 @@ in
       install -vm 644 cv-en.pdf "$out/Erwann Lagouche ${dateString} - EN.pdf"
       install -vm 644 cv-fr.pdf "$out/Erwann Lagouche ${dateString} - FR.pdf"
 
-      # Convenient and backwards-compatible symlinks
-      ln -s "Erwann Lagouche ${dateString} - EN.pdf" "$out/cv-en.pdf"
-      ln -s "Erwann Lagouche ${dateString} - FR.pdf" "$out/cv-fr.pdf"
-      ln -s "cv-en.pdf" "$out/cv.pdf"
-      ln -s "Erwann Lagouche ${dateString} - EN.pdf" "$out/Erwann Lagouche ${dateString}.pdf"
+      mkdir -pv $out/cv-en $out/cv-fr
+      ln -s "$out/Erwann Lagouche ${dateString} - EN.pdf" "$out/cv-en/Erwann Lagouche.pdf"
+      ln -s "$out/Erwann Lagouche ${dateString} - EN.pdf" "$out/cv-en/Erwann Lagouche ${dateString}.pdf"
+      ln -s "$out/Erwann Lagouche ${dateString} - FR.pdf" "$out/cv-fr/Erwann Lagouche.pdf"
+      ln -s "$out/Erwann Lagouche ${dateString} - FR.pdf" "$out/cv-fr/Erwann Lagouche ${dateString}.pdf"
 
       runHook postInstall
     '';
